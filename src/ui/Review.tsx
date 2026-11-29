@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KnowledgeCard } from '../lib/cards.ts'
+import { applyUndo, type UndoEntry } from '../lib/deckActions.ts'
 import { formatInterval, isDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
@@ -34,8 +35,10 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [seen, setSeen] = useState(0)
   const [sessionTotal, setSessionTotal] = useState(0)
   const [anchor, setAnchor] = useState(() => Date.now())
-  const [studyMode, setStudyMode] = useState<StudyMode>('read')
+  const [studyMode, setStudyMode] = useState<StudyMode>(library.studyMode)
   const [tally, setTally] = useState<SessionTally>(emptyTally)
+  const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
+  const [focusId, setFocusId] = useState<string | null>(null)
   const cardsRef = useRef(library.cards)
 
   useEffect(() => {
@@ -60,11 +63,18 @@ export function Review({ go }: { go: (to: string) => void }) {
     setIndex(0)
     setRevealed(false)
     setTally(emptyTally())
+    setUndoStack([])
+    setFocusId(null)
   }, [sessionKey, deckId, scope])
 
   const now = new Date(anchor)
   const queue = sortCards(scope === 'due' ? pool.filter((card) => isDue(card.fsrs.due, now)) : pool)
-  const current = scope === 'due' ? queue[0] : queue[index]
+  const focused = focusId ? pool.find((card) => card.id === focusId) : undefined
+  const current = focused ?? (scope === 'due' ? queue[0] : queue[index])
+
+  useEffect(() => {
+    if (library.ready) setStudyMode(library.studyMode)
+  }, [library.ready, library.studyMode])
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -74,6 +84,27 @@ export function Review({ go }: { go: (to: string) => void }) {
       if (event.key === ' ' || event.key === 'Enter') {
         event.preventDefault()
         if (!revealed) setRevealed(true)
+        return
+      }
+      if (event.key === '[' || event.key === '【') {
+        event.preventDefault()
+        const index = STUDY_MODES.indexOf(studyMode)
+        const next = STUDY_MODES[(index + STUDY_MODES.length - 1) % STUDY_MODES.length] ?? 'read'
+        library.setStudyMode(next)
+        setRevealed(false)
+        return
+      }
+      if (event.key === ']' || event.key === '】') {
+        event.preventDefault()
+        const index = STUDY_MODES.indexOf(studyMode)
+        const next = STUDY_MODES[(index + 1) % STUDY_MODES.length] ?? 'read'
+        library.setStudyMode(next)
+        setRevealed(false)
+        return
+      }
+      if (event.key === 'Backspace' && undoStack.length > 0) {
+        event.preventDefault()
+        undoLast()
         return
       }
       if (!revealed) return
@@ -87,8 +118,27 @@ export function Review({ go }: { go: (to: string) => void }) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  function undoLast() {
+    const entry = undoStack[undoStack.length - 1]
+    if (!entry) return
+    const restored = applyUndo(library.cards, entry).find((card) => card.id === entry.before.id)
+    if (restored) library.restoreCard(restored)
+    setUndoStack((stack) => stack.slice(0, -1))
+    setFocusId(entry.before.id)
+    setRevealed(false)
+    setSeen((value) => Math.max(0, value - 1))
+    setTally((value) => ({
+      ...value,
+      reviewed: Math.max(0, value.reviewed - 1),
+      [entry.grade]: Math.max(0, value[entry.grade] - 1),
+    }))
+    if (scope === 'all') setIndex((value) => Math.max(0, value - 1))
+  }
+
   function commit(grade: GradeName) {
     if (!current) return
+    setUndoStack((stack) => [...stack, { before: current, grade }])
+    setFocusId(null)
     library.grade(current.id, grade)
     setRevealed(false)
     setSeen((value) => value + 1)
@@ -105,13 +155,15 @@ export function Review({ go }: { go: (to: string) => void }) {
   const total = sessionTotal || (scope === 'due' ? queue.length + seen : pool.length)
   const position = !current ? total : scope === 'due' ? Math.min(seen + 1, total) : Math.min(index + 1, queue.length)
   const progress = total > 0 ? Math.max(0, Math.min(100, (position / total) * 100)) : 0
-  const phase = reviewPhase({
-    poolCount: pool.length,
-    queueCount: queue.length,
-    seen,
-    scope,
-    index,
-  })
+  const phase = focused
+    ? 'card'
+    : reviewPhase({
+        poolCount: pool.length,
+        queueCount: queue.length,
+        seen,
+        scope,
+        index,
+      })
   const nextDue = soonestDue(
     pool.map((card) => card.fsrs.due),
     now,
@@ -164,10 +216,10 @@ export function Review({ go }: { go: (to: string) => void }) {
             <button
               type="button"
               className={studyMode === mode ? 'scope-btn is-active' : 'scope-btn'}
-              onClick={() => {
-                setStudyMode(mode)
-                setRevealed(false)
-              }}
+                onClick={() => {
+                  library.setStudyMode(mode)
+                  setRevealed(false)
+                }}
             >
               {STUDY_MODE_LABEL[mode]}
             </button>
@@ -209,6 +261,11 @@ export function Review({ go }: { go: (to: string) => void }) {
           <button type="button" className="text-btn" onClick={() => go('/')}>
             回到阅读
           </button>
+          {undoStack.length > 0 && (
+            <button type="button" className="text-btn" onClick={undoLast}>
+              撤销上一张
+            </button>
+          )}
         </div>
       )}
 
@@ -241,7 +298,18 @@ export function Review({ go }: { go: (to: string) => void }) {
               })}
             </div>
           )}
-          <p className="hint">{revealed ? '1 重来 · 2 困难 · 3 一般 · 4 容易' : '空格 显示'}</p>
+          <p className="hint">
+            {revealed ? '1 重来 · 2 困难 · 3 一般 · 4 容易' : '空格 显示'}
+            {' · 〔 〕 换看法'}
+            {undoStack.length > 0 ? ' · 退格 撤销' : ''}
+          </p>
+          {undoStack.length > 0 && (
+            <p className="undo-row">
+              <button type="button" className="text-btn" onClick={undoLast}>
+                撤销上一张
+              </button>
+            </p>
+          )}
         </div>
       )}
     </section>

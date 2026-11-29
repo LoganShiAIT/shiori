@@ -63,6 +63,7 @@ cp .env.example .env
 - `docs/screenshots/03-review-back.png` 复习背面和四档
 - `docs/screenshots/04-deck-list.png` 牌组列表
 - `docs/screenshots/05-session-end.png` 这一遍看完之后
+- `docs/screenshots/06-batch-add-or-empty.png` 还没点词时，以及「将加入 N 张」
 
 ## 目录
 

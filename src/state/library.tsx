@@ -1,17 +1,23 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyGrade, createKnowledgeCard, isSameCard, type CardDraft, type KnowledgeCard } from '../lib/cards.ts'
-import { openCardStore, type CardStore, type Deck } from '../lib/db.ts'
+import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
 import type { GradeName } from '../lib/schedule.ts'
+import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
 
 type LibraryApi = {
   ready: boolean
   persistent: boolean
   decks: Deck[]
   cards: KnowledgeCard[]
+  studyMode: StudyMode
+  lastScriptId: string | null
   addDeck: (name: string) => Promise<Deck | null>
   addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
   grade: (id: string, name: GradeName) => void
+  restoreCard: (card: KnowledgeCard) => void
   removeCard: (id: string) => void
+  setStudyMode: (mode: StudyMode) => void
+  setLastScriptId: (id: string | null) => void
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null)
@@ -21,8 +27,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [cards, setCards] = useState<KnowledgeCard[]>([])
   const [ready, setReady] = useState(false)
   const [persistent, setPersistent] = useState(true)
+  const [studyMode, setStudyModeState] = useState<StudyMode>(DEFAULT_STUDY_MODE)
+  const [lastScriptId, setLastScriptIdState] = useState<string | null>(null)
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
+  const prefsRef = useRef<ShioriPrefs>(defaultPrefs())
   useEffect(() => {
     cardsRef.current = cards
   }, [cards])
@@ -37,6 +46,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           if (cancel) return
           setDecks(data.decks)
           setCards(data.cards)
+          prefsRef.current = data.prefs
+          setStudyModeState(data.prefs.studyMode)
+          setLastScriptIdState(data.prefs.lastScriptId)
           setPersistent(stored)
           setReady(true)
         })
@@ -84,14 +96,61 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.saveCard(next)
   }, [])
 
+  const restoreCard = useCallback((card: KnowledgeCard) => {
+    setCards((prev) => prev.map((item) => (item.id === card.id ? card : item)))
+    void storeRef.current?.saveCard(card)
+  }, [])
+
   const removeCard = useCallback((id: string) => {
     setCards((prev) => prev.filter((card) => card.id !== id))
     void storeRef.current?.deleteCard(id)
   }, [])
 
+  const setStudyMode = useCallback((mode: StudyMode) => {
+    const next = { ...prefsRef.current, studyMode: mode }
+    prefsRef.current = next
+    setStudyModeState(mode)
+    void storeRef.current?.savePrefs(next)
+  }, [])
+
+  const setLastScriptId = useCallback((id: string | null) => {
+    const next = { ...prefsRef.current, lastScriptId: id }
+    prefsRef.current = next
+    setLastScriptIdState(id)
+    void storeRef.current?.savePrefs(next)
+  }, [])
+
   const api = useMemo<LibraryApi>(
-    () => ({ ready, persistent, decks, cards, addDeck, addCard, grade, removeCard }),
-    [ready, persistent, decks, cards, addDeck, addCard, grade, removeCard],
+    () => ({
+      ready,
+      persistent,
+      decks,
+      cards,
+      studyMode,
+      lastScriptId,
+      addDeck,
+      addCard,
+      grade,
+      restoreCard,
+      removeCard,
+      setStudyMode,
+      setLastScriptId,
+    }),
+    [
+      ready,
+      persistent,
+      decks,
+      cards,
+      studyMode,
+      lastScriptId,
+      addDeck,
+      addCard,
+      grade,
+      restoreCard,
+      removeCard,
+      setStudyMode,
+      setLastScriptId,
+    ],
   )
 
   return <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>

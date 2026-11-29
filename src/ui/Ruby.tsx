@@ -3,10 +3,12 @@ import type { AnalyzedToken } from '../lib/tokens.ts'
 export function RubyLine({
   tokens,
   selected,
+  saved,
   onSelect,
 }: {
   tokens: AnalyzedToken[]
   selected: number | null
+  saved?: ReadonlySet<string>
   onSelect: (index: number) => void
 }) {
   return (
@@ -29,7 +31,9 @@ export function RubyLine({
           <button
             key={index}
             type="button"
-            className={selected === index ? 'token is-selected' : 'token'}
+            className={
+              selected === index ? 'token is-selected' : saved?.has(token.lemma) ? 'token is-saved' : 'token'
+            }
             onClick={() => onSelect(index)}
           >
             {body}

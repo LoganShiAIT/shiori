@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
+import { planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { parseScript, type ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer, unimplementedOcr } from '../lib/ports.ts'
@@ -28,6 +29,7 @@ export function Reader() {
   const [toast, setToast] = useState<string | null>(null)
   const [selected, setSelected] = useState<{ line: number; token: number } | null>(null)
   const [deckId, setDeckId] = useState(DEFAULT_DECK_ID)
+  const restoredScript = useRef(false)
   const [explainText, setExplainText] = useState('')
   const [explainLabel, setExplainLabel] = useState<'本地讲解' | '模型讲解'>('本地讲解')
   const [remoteKey, setRemoteKey] = useState('')
@@ -84,11 +86,23 @@ export function Reader() {
     ? deckId
     : (library.decks[0]?.id ?? deckId)
 
+  useEffect(() => {
+    if (!library.ready || restoredScript.current) return
+    restoredScript.current = true
+    if (library.lastScriptId && SAMPLES.some((item) => item.id === library.lastScriptId)) {
+      setSource(library.lastScriptId)
+    }
+  }, [library.ready, library.lastScriptId])
+
   function chooseSource(next: SourceId) {
+    restoredScript.current = true
     setSource(next)
     setSelected(null)
     setNotice(null)
-    if (next !== 'paste') setEditing(false)
+    if (next !== 'paste') {
+      setEditing(false)
+      library.setLastScriptId(next)
+    }
   }
 
   function readDraft(text: string) {
@@ -123,6 +137,15 @@ export function Reader() {
       const message = caught instanceof Error ? caught.message : '图片识别还没有接上。'
       setNotice(message)
     }
+  }
+
+  async function addBatch() {
+    let added = 0
+    for (const item of batch) {
+      const result = await library.addCard(item)
+      if (result === 'added') added += 1
+    }
+    setToast(added > 0 ? `已收入 ${added} 张` : '没有新的词')
   }
 
   async function save(kind: 'word' | 'sentence') {
@@ -171,6 +194,21 @@ export function Reader() {
   const modelNote = explainLabel === '模型讲解' && remoteKey === selectionKey
   const shownLabel = modelNote ? '模型讲解' : '本地讲解'
   const shownText = modelNote ? explainText : localExplanation
+  const saved = useMemo(() => savedLemmas(library.cards, activeDeckId), [library.cards, activeDeckId])
+  const batch = useMemo(
+    () =>
+      planBatch(
+        lines.map((line, index) => ({
+          tokens: analyzed[index] ?? [],
+          sentence: line.text,
+          speaker: line.type === 'speech' ? line.speaker : '',
+          scriptTitle: sample?.title ?? '粘贴的文本',
+        })),
+        library.cards,
+        activeDeckId,
+      ),
+    [lines, analyzed, library.cards, activeDeckId, sample?.title],
+  )
   const wordSaved = wordDraft ? library.cards.some((card) => isSameCard(card, wordDraft)) : false
   const sentenceSaved = sentenceDraft ? library.cards.some((card) => isSameCard(card, sentenceDraft)) : false
 
@@ -194,6 +232,9 @@ export function Reader() {
           onClick={() => chooseSource('paste')}
         >
           粘贴文本
+        </button>
+        <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
+          {batch.length > 0 ? `将加入 ${batch.length} 张` : '都已在书签里'}
         </button>
         <div className="toc-tools">
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
@@ -257,6 +298,7 @@ export function Reader() {
                 <p key={index} className="direction jp" lang="ja">
                   <RubyLine
                     tokens={tokens}
+                    saved={saved}
                     selected={selected?.line === index ? selected.token : null}
                     onSelect={(token) => setSelected({ line: index, token })}
                   />
@@ -272,6 +314,7 @@ export function Reader() {
                   <p className="speech jp" lang="ja">
                     <RubyLine
                       tokens={tokens}
+                      saved={saved}
                       selected={selected?.line === index ? selected.token : null}
                       onSelect={(token) => setSelected({ line: index, token })}
                     />
@@ -283,6 +326,7 @@ export function Reader() {
               <p key={index} className="speech jp" lang="ja">
                 <RubyLine
                   tokens={tokens}
+                  saved={saved}
                   selected={selected?.line === index ? selected.token : null}
                   onSelect={(token) => setSelected({ line: index, token })}
                 />
