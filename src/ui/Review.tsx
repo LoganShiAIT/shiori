@@ -88,6 +88,9 @@ export function Review({ go }: { go: (to: string) => void }) {
 
   const deckName =
     deckId === 'all' ? (library.decks.length === 1 ? library.decks[0]?.name : '') : (library.decks.find((deck) => deck.id === deckId)?.name ?? '')
+  const total = sessionTotal || (scope === 'due' ? queue.length + seen : pool.length)
+  const position = !current ? total : scope === 'due' ? Math.min(seen + 1, total) : Math.min(index + 1, queue.length)
+  const progress = total > 0 ? Math.max(0, Math.min(100, (position / total) * 100)) : 0
 
   if (!library.ready) {
     return <p className="loading">正在打开书签</p>
@@ -124,7 +127,9 @@ export function Review({ go }: { go: (to: string) => void }) {
           {library.decks.length <= 1 && deckName && <span className="deck-scope-label">{deckName}</span>}
         </div>
       </div>
-      <hr className="hairline" />
+      <div className="progress-track" aria-hidden="true">
+        <span className="progress-fill" style={{ width: `${progress}%` }} />
+      </div>
 
       {!current && pool.length === 0 && (
         <div className="empty-stage">
@@ -181,7 +186,7 @@ export function Review({ go }: { go: (to: string) => void }) {
               })}
             </div>
           )}
-          <p className="hint">空格 显示　1 重来　2 困难　3 一般　4 容易</p>
+          <p className="hint">{revealed ? '1 重来 · 2 困难 · 3 一般 · 4 容易' : '空格 显示'}</p>
         </div>
       )}
     </section>
@@ -203,6 +208,8 @@ function CardFace({
   const meta = [card.scriptTitle, card.speaker].filter(Boolean).join(' · ')
   const sentenceCard = card.kind === 'sentence'
 
+  const clozeAt = !sentenceCard && card.surface ? card.sentence.indexOf(card.surface) : -1
+
   return (
     <article className="review-card">
       <p className="card-kicker">{sentenceCard ? '整句' : '词'}</p>
@@ -211,23 +218,40 @@ function CardFace({
           {card.lemma}
         </h1>
       )}
-      {revealed && !sentenceCard && (
+      {!sentenceCard && (
+        <p className="card-reading kana" lang="ja">
+          {card.reading}
+        </p>
+      )}
+      {sentenceCard && (
+        <div className="card-sentence is-hero jp" lang="ja">
+          {revealed && tokens.length > 0 ? (
+            <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
+          ) : (
+            card.sentence
+          )}
+        </div>
+      )}
+      {sentenceCard && revealed && (
         <p className="card-reading kana" lang="ja">
           {card.reading}
         </p>
       )}
       {revealed && <p className="card-meaning">{card.meaning}</p>}
-      <div className={sentenceCard ? 'card-sentence is-hero jp' : 'card-sentence jp'} lang="ja">
-        {revealed && tokens.length > 0 ? (
-          <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
-        ) : (
-          card.sentence
-        )}
-      </div>
-      {revealed && sentenceCard && (
-        <p className="card-reading kana" lang="ja">
-          {card.reading}
-        </p>
+      {!sentenceCard && (
+        <div className="card-sentence jp" lang="ja">
+          {revealed && tokens.length > 0 ? (
+            <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
+          ) : clozeAt >= 0 && card.surface ? (
+            <>
+              {card.sentence.slice(0, clozeAt)}
+              <span className="blank" />
+              {card.sentence.slice(clozeAt + card.surface.length)}
+            </>
+          ) : (
+            card.sentence
+          )}
+        </div>
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}
       {meta && <p className="card-meta">{meta}</p>}

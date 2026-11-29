@@ -1,5 +1,5 @@
 import { summarizeContent, lookupLex } from './dictionary.ts'
-import { explainLocally } from './explain.ts'
+import { explainLocally, glossLine } from './explain.ts'
 import { emptyFsrs, gradeFsrs, type GradeName, type StoredFsrs } from './schedule.ts'
 import { sentenceReading, type AnalyzedToken } from './tokens.ts'
 
@@ -11,6 +11,8 @@ export type KnowledgeCard = {
   kind: CardKind
   lemma: string
   reading: string
+  /** 句中的表面形。旧卡片可能没有。 */
+  surface?: string
   meaning: string
   sentence: string
   sentenceReading: string
@@ -60,7 +62,8 @@ export function draftWordCard(input: {
     kind: 'word',
     lemma: token.lemma,
     reading: entry?.reading || token.reading || token.surface,
-    meaning: entry ? entry.meanings.join('；') : '词表未收录',
+    surface: token.surface,
+    meaning: glossLine(token, entry?.meanings),
     sentence: input.sentence,
     sentenceReading: sentenceReading(input.tokens),
     speaker: input.speaker ?? '',

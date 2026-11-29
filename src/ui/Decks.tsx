@@ -39,6 +39,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         reading: card.reading,
         meaning: card.meaning,
         sentence: card.sentence,
+        explanation: card.explanation,
         deck: deck.name,
       }))
     if (rows.length === 0) {

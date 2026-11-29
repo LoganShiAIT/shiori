@@ -18,6 +18,6 @@ describe('toAnkiTsv', () => {
     expect(text).toContain('今日の補習、サボる。')
     expect(text).toContain('书签')
     expect(text).toContain('shiori')
-    expect(text.split('\n').find((line) => line.startsWith('補習'))?.split('\t')).toHaveLength(4)
+    expect(text.split('\n').find((line) => line.startsWith('補習'))?.split('\t')).toHaveLength(7)
   })
 })

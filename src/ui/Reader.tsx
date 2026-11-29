@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
-import { explainLocally } from '../lib/explain.ts'
+import { explainLocally, glossLine } from '../lib/explain.ts'
 import { parseScript, type ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer, unimplementedOcr } from '../lib/ports.ts'
 import { analyzeLine, posLabel, type AnalyzedToken } from '../lib/tokens.ts'
@@ -176,7 +176,7 @@ export function Reader() {
 
   return (
     <div className="reader">
-      <aside className="toc">
+      <div className="manuscript">
         <p className="toc-label">原稿</p>
         {SAMPLES.map((item) => (
           <button
@@ -212,7 +212,7 @@ export function Reader() {
             />
           </label>
         </div>
-      </aside>
+      </div>
 
       <article className="script">
         <header>
@@ -315,14 +315,14 @@ export function Reader() {
                   句中写作<span className="jp" lang="ja">「{activeToken.surface}」</span>
                 </p>
               )}
-              <p className="meaning">{entry ? entry.meanings.join('；') : '词表未收录'}</p>
+              <p className="meaning">{glossLine(activeToken, entry?.meanings)}</p>
               <p className="quote jp" lang="ja">
                 {activeLine.text}
               </p>
               <p className="explain-body">{shownText}</p>
               <div className="actions">
                 <button type="button" className="action is-ink" disabled={wordSaved} onClick={() => void save('word')}>
-                  {wordSaved ? '此词已在' : '收入此词'}
+                  {wordSaved ? '已在牌组' : '加入卡片'}
                 </button>
                 <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
                   {sentenceSaved ? '此句已在' : '收入此句'}
@@ -343,7 +343,7 @@ export function Reader() {
             <>
               <p className="kicker">旁注</p>
               <p className="empty-lead">点一个词。</p>
-              <p className="empty-note">读音、意思和讲解会出现在这里。没有接上模型时，标注为本地讲解。</p>
+              <p className="empty-note">读音、词性和这句里的讲法，写在旁边。</p>
             </>
           )}
         </div>

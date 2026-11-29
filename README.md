@@ -56,6 +56,13 @@ cp .env.example .env
 4. Anki 导出补上牌组名和基本的复习字段；真要互相同步再单做一轮。
 5. 阅读进度、原文来源这些接口留在分词和制卡旁边，等有了明确的游戏或文本来源再接。
 
+设计规范、产品说明和研究笔记在 `docs/`。四张验收截图：
+
+- `docs/screenshots/01-reader-gloss.png` 阅读页，点中「補習」，旁注打开
+- `docs/screenshots/02-review-front.png` 复习正面
+- `docs/screenshots/03-review-back.png` 复习背面和四档
+- `docs/screenshots/04-deck-list.png` 牌组列表
+
 ## 目录
 
 - `src/ui` 阅读、复习、牌组

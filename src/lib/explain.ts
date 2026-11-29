@@ -13,6 +13,29 @@ const FORM_CN: Record<string, string> = {
   ガル接続: '词干形式，后面接「さ」或「がる」',
 }
 
+function contextualFallback(
+  token: AnalyzedToken,
+  prev: AnalyzedToken | undefined,
+  next: AnalyzedToken[],
+  reading: string,
+  pos: string,
+): string {
+  const heard = reading ? `读作「${reading}」` : '读音暂时对不上'
+  const bits = [`这句里「${token.surface}」${heard}，是${pos}。`]
+  if (token.surface !== token.lemma) bits.push(`词典形是「${token.lemma}」。`)
+  if (prev) bits.push(`它接在「${prev.surface}」后面。`)
+  const follow = next[0]
+  if (follow) bits.push(`后面接着「${follow.surface}」。`)
+  bits.push('先按读音、词性和它在这句里的位置来记。')
+  return bits.join('')
+}
+
+export function glossLine(token: AnalyzedToken, entryMeanings?: string[]): string {
+  if (entryMeanings && entryMeanings.length > 0) return entryMeanings.join('；')
+  const pos = posLabel(token.pos, token.posDetail)
+  return token.reading ? `${pos}，读作${token.reading}` : pos
+}
+
 function contentBefore(tokens: AnalyzedToken[], index: number): AnalyzedToken | undefined {
   for (let i = index - 1; i >= 0; i -= 1) {
     const token = tokens[i]
@@ -130,7 +153,7 @@ export function explainLocally(tokens: AnalyzedToken[], index: number): string {
   }
 
   if (entry) parts.push(`${entry.meanings.join('；')}。`)
-  else parts.push('本地词表没有更细的义项，下面只按词性和活用来讲。')
+  else parts.push(contextualFallback(token, prev, next, reading, pos))
 
   const grammar = grammarLine(token, next, prev)
   if (grammar) parts.push(grammar.endsWith('。') ? grammar : `${grammar}。`)

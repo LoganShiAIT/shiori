@@ -3,6 +3,7 @@ export type AnkiRow = {
   reading: string
   meaning: string
   sentence: string
+  explanation?: string
   deck: string
 }
 
@@ -11,12 +12,25 @@ function cell(value: string): string {
 }
 
 export function toAnkiTsv(rows: AnkiRow[]): string {
-  const header = ['#separator:tab', '#html:true', '#columns:Front\tBack\tDeck\tTags', '#tags column:4', '#deck column:3'].join('\n')
+  const header = [
+    '#separator:tab',
+    '#html:true',
+    '#columns:Front\tReading\tMeaning\tSentence\tExplanation\tDeck\tTags',
+    '#tags column:7',
+    '#deck column:6',
+  ].join('\n')
   const body = rows
-    .map((row) => {
-      const back = [row.reading, row.meaning, row.sentence].filter((part) => part.trim().length > 0)
-      return [cell(row.lemma), cell(back.join('<br>')), cell(row.deck), 'shiori'].join('\t')
-    })
+    .map((row) =>
+      [
+        cell(row.lemma),
+        cell(row.reading),
+        cell(row.meaning),
+        cell(row.sentence),
+        cell(row.explanation ?? ''),
+        cell(row.deck),
+        'shiori',
+      ].join('\t'),
+    )
     .join('\n')
   return `${header}\n${body}\n`
 }

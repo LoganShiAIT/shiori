@@ -40,6 +40,33 @@ describe('draftWordCard', () => {
   })
 })
 
+describe('unknown words', () => {
+  it('keeps a reading and a sentence-based note', () => {
+    const token: AnalyzedToken = {
+      surface: '銀河',
+      lemma: '銀河',
+      reading: 'ぎんが',
+      pos: '名詞',
+      posDetail: '一般',
+      conjugatedType: '*',
+      conjugatedForm: '*',
+      segments: [{ text: '銀河', ruby: 'ぎんが' }],
+      clickable: true,
+    }
+    const card = draftWordCard({
+      tokens: [token],
+      index: 0,
+      sentence: '銀河が見える。',
+      deckId: 'shiori',
+    })
+    expect(card.meaning).toContain('ぎんが')
+    expect(card.meaning).not.toContain('词表未收录')
+    expect(card.explanation).toContain('名词')
+    expect(card.explanation).toContain('ぎんが')
+    expect(card.surface).toBe('銀河')
+  })
+})
+
 describe('draftSentenceCard', () => {
   it('keeps the sentence and a gloss list', () => {
     const card = draftSentenceCard({

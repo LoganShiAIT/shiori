@@ -1,11 +1,21 @@
 :root {
   --paper: #fcfcf3;
   --cream: #f2f0e9;
+  --warm: #eeece1;
+  --card: #fffef3;
   --ink: #0b0b0b;
   --brown: #604d47;
   --ink-soft: rgba(11, 11, 11, 0.62);
   --ink-faint: rgba(11, 11, 11, 0.42);
-  --line: rgba(11, 11, 11, 0.14);
+  --line: rgba(11, 11, 11, 0.12);
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
   --serif: "Noto Serif JP", "Iowan Old Style", "Songti SC", serif;
   --sans: "Noto Sans SC", "PingFang SC", "Noto Sans JP", "Hiragino Sans", sans-serif;
   --sans-jp: "Noto Sans JP", "Noto Sans SC", "Hiragino Sans", sans-serif;
@@ -69,9 +79,11 @@ button {
 }
 
 .frame {
+  position: relative;
+  z-index: 1;
   max-width: 1180px;
   margin: 0 auto;
-  padding: 0 40px 96px;
+  padding: 0 var(--s-7) 96px;
 }
 
 .topbar {
@@ -139,11 +151,22 @@ button {
 
 .reader {
   display: grid;
-  grid-template-columns: 140px minmax(0, 1fr) 304px;
-  column-gap: 40px;
+  grid-template-columns: minmax(0, 1.72fr) minmax(280px, 1fr);
+  column-gap: 56px;
+  row-gap: 8px;
   align-items: start;
-  padding-top: 12px;
+  padding-top: 8px;
 }
+
+.manuscript {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 22px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
 
 .toc-label,
 .kicker,
@@ -156,8 +179,8 @@ button {
 
 .toc-btn,
 .text-btn {
-  display: block;
-  width: 100%;
+  display: inline;
+  width: auto;
   background: none;
   border: 0;
   padding: 7px 0;
@@ -174,9 +197,9 @@ button {
 }
 
 .toc-tools {
-  margin-top: 28px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
+  display: flex;
+  gap: 18px;
+  margin-left: auto;
 }
 
 .file-input {
@@ -190,6 +213,13 @@ button {
 .text-btn {
   position: relative;
   width: auto;
+}
+
+.script,
+.gloss-wrap,
+.manuscript {
+  position: relative;
+  z-index: 1;
 }
 
 .script-title {
@@ -211,7 +241,7 @@ button {
 .direction {
   margin: 0 0 28px;
   font-size: 15px;
-  line-height: 2.15;
+  line-height: 2;
   color: var(--brown);
   text-wrap: pretty;
 }
@@ -229,8 +259,8 @@ button {
 
 .speech {
   margin: 0;
-  font-size: 21px;
-  line-height: 2.55;
+  font-size: 22px;
+  line-height: 2.4;
   text-wrap: pretty;
 }
 
@@ -238,11 +268,15 @@ button {
   font-family: var(--serif);
 }
 
+.ruby-line ruby {
+  ruby-position: over;
+}
+
 .ruby-line rt {
   font-family: var(--sans-jp);
   font-size: 0.42em;
-  letter-spacing: 0.02em;
-  color: rgba(11, 11, 11, 0.72);
+  letter-spacing: 0.04em;
+  color: rgba(11, 11, 11, 0.55);
 }
 
 .token {
@@ -262,8 +296,12 @@ button {
 }
 
 .token.is-selected {
-  background: #e6e0d4;
-  box-shadow: inset 0 -1px 0 var(--brown);
+  background: var(--warm);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: var(--ink);
+  box-decoration-break: clone;
 }
 
 .gloss-wrap {
@@ -301,19 +339,20 @@ button {
 
 .lemma,
 .card-lemma {
-  margin: 8px 0 0;
+  margin: 4px 0 0;
   font-size: 48px;
   font-weight: 500;
-  line-height: 1.2;
+  line-height: 1.15;
   letter-spacing: 0.02em;
 }
 
 .reading,
 .card-reading {
-  margin: 8px 0 0;
+  margin: 10px 0 0;
+  font-family: var(--sans-jp);
   font-size: 15px;
-  letter-spacing: 0.08em;
-  color: var(--ink-soft);
+  letter-spacing: 0.12em;
+  color: var(--brown);
 }
 
 .pos-line {
@@ -331,9 +370,9 @@ button {
 
 .meaning,
 .card-meaning {
-  margin: 18px 0 0;
+  margin: 16px 0 0;
   font-size: 16px;
-  line-height: 1.75;
+  line-height: 1.6;
   white-space: pre-line;
 }
 
@@ -352,9 +391,9 @@ button {
 
 .explain-body,
 .card-explain {
-  margin: 18px 0 0;
-  font-size: 14px;
-  line-height: 1.85;
+  margin: 16px 0 0;
+  font-size: 15px;
+  line-height: 1.6;
   color: var(--ink-soft);
 }
 
@@ -367,8 +406,9 @@ button {
 
 .action {
   border: 1px solid rgba(11, 11, 11, 0.22);
+  border-radius: 8px;
   background: transparent;
-  padding: 10px 16px;
+  padding: 9px 18px;
   font-size: 14px;
 }
 
@@ -461,10 +501,16 @@ button {
   font-size: 14px;
 }
 
-.hairline {
-  margin: 10px 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
+.progress-track {
+  height: 1px;
+  margin-top: 10px;
+  background: var(--line);
+}
+
+.progress-fill {
+  display: block;
+  height: 1px;
+  background: var(--ink);
 }
 
 .review-stage {
@@ -472,17 +518,25 @@ button {
 }
 
 .review-card {
-  width: min(560px, 100%);
+  width: min(600px, 100%);
   min-height: 420px;
   margin: 0 auto;
   padding: 64px 52px 56px;
-  border: 1px solid rgba(11, 11, 11, 0.08);
-  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
   text-align: center;
 }
 
 .card-lemma {
-  font-size: 64px;
+  font-size: 56px;
+}
+
+.blank {
+  display: inline-block;
+  min-width: 1.6em;
+  border-bottom: 1px solid var(--ink);
+  transform: translateY(-0.15em);
 }
 
 .card-sentence {
@@ -540,17 +594,19 @@ button {
 .grade {
   min-width: 96px;
   border: 1px solid rgba(11, 11, 11, 0.22);
+  border-radius: 8px;
   background: var(--paper);
-  padding: 12px 18px;
+  padding: 9px 18px;
   font-size: 15px;
 }
 
 .hint {
   margin: 28px 0 0;
   text-align: center;
+  font-family: var(--sans);
   font-size: 12px;
-  letter-spacing: 0.06em;
-  color: var(--ink-faint);
+  letter-spacing: 0.14em;
+  color: var(--brown);
 }
 
 .empty-stage {
@@ -718,10 +774,10 @@ button {
 
   .reader {
     grid-template-columns: 1fr;
-    row-gap: 28px;
+    row-gap: 20px;
   }
 
-  .toc {
+  .manuscript {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 16px;
