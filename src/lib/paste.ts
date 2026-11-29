@@ -121,16 +121,16 @@ function alignedLine(
   sentence: string,
 ): { text: string; speaker: string } | null {
   let index = lineIndex
-  if (index !== undefined) {
-    if (before.lines[index]?.text !== sentence || !after.lines[index]) return null
-  } else {
+  if (index === undefined) {
     if (before.lines.length !== after.lines.length) return null
     const found = before.lines.flatMap((line, item) => (line.text === sentence ? [item] : []))
     if (found.length !== 1) return null
     index = found[0]
   }
-  const next = after.lines[index!]
-  if (!next) return null
+  const oldLine = before.lines[index]
+  const next = after.lines[index]
+  // Fewer lines means something was deleted. Do not slide the next line onto this card.
+  if (!oldLine || oldLine.text !== sentence || before.lines.length !== after.lines.length || !next) return null
   return { text: next.text, speaker: lineSpeaker(next) }
 }
 

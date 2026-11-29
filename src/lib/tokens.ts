@@ -1,3 +1,4 @@
+import { lookupLex } from './dictionary.ts'
 import { alignFurigana, toHiraganaReading, type Segment } from './furigana.ts'
 
 export type RawToken = {
@@ -67,6 +68,14 @@ export function analyzeToken(raw: RawToken): AnalyzedToken {
   }
 }
 
+/** Dictionary form: trust the lexicon when the tokenizer picked another reading. */
+function withLexiconReading(token: AnalyzedToken): AnalyzedToken {
+  if (token.surface !== token.lemma) return token
+  const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+  if (!entry || entry.lemma !== token.lemma || !entry.reading || entry.reading === token.reading) return token
+  return { ...token, reading: entry.reading, segments: alignFurigana(token.surface, entry.reading) }
+}
+
 export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
   return tokens.map((token, index) => {
     const prev = tokens[index - 1]
@@ -76,15 +85,17 @@ export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
       token.lemma === 'みたい' &&
       prev?.surface === 'て' &&
       (prev2?.pos === '動詞' || prev2?.pos === '形容詞')
-    if (!isMitai) return token
-    return {
-      ...token,
-      lemma: 'みる',
-      pos: '助動詞',
-      posDetail: 'てみたい',
-      conjugatedType: '一段',
-      conjugatedForm: '基本形',
-    }
+    const next = isMitai
+      ? {
+          ...token,
+          lemma: 'みる',
+          pos: '助動詞',
+          posDetail: 'てみたい',
+          conjugatedType: '一段',
+          conjugatedForm: '基本形',
+        }
+      : token
+    return withLexiconReading(next)
   })
 }
 

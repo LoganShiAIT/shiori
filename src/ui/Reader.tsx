@@ -217,13 +217,13 @@ export function Reader({ go }: { go: (to: string) => void }) {
     const known =
       Boolean(scriptId) &&
       (SAMPLES.some((item) => item.id === scriptId) || library.scripts.some((item) => item.id === scriptId))
-    if (scriptId && lemma && known) {
+    if (scriptId && !library.ready) return
+    if (scriptId && known) {
       restoredScript.current = true
       setSource(scriptId)
-      if (Number.isFinite(line)) setJump({ line, lemma, scriptId })
+      if (lemma && Number.isFinite(line)) setJump({ line, lemma, scriptId })
       return
     }
-    if (scriptId && lemma && !library.ready) return
     if (!library.ready || restoredScript.current) return
     restoredScript.current = true
     const last = library.lastScriptId

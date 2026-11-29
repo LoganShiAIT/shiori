@@ -165,17 +165,20 @@ export function readerJumpFor(
 ): ReaderJump | null {
   const script = scriptForCard(card, scripts)
   if (!script) return null
-  const needle = card.surface || card.lemma
   const indexed = card.lineIndex
   const indexedLine = indexed === undefined ? undefined : script.lines[indexed]
-  const indexedHits =
-    indexedLine !== undefined && (indexedLine.text === card.sentence || indexedLine.text.includes(needle))
-  const lineIndex = indexedHits
-    ? indexed!
-    : script.lines.findIndex((line) => line.text === card.sentence || line.text.includes(card.sentence))
-  const resolved = lineIndex >= 0 ? lineIndex : script.lines.findIndex((line) => line.text.includes(needle))
-  if (resolved < 0) return null
-  return { scriptId: script.id, lineIndex: resolved, lemma: card.lemma }
+  if (card.sentence && indexedLine?.text === card.sentence) {
+    return { scriptId: script.id, lineIndex: indexed!, lemma: card.lemma }
+  }
+  if (card.sentence) {
+    const exact = script.lines.findIndex((line) => line.text === card.sentence)
+    if (exact >= 0) return { scriptId: script.id, lineIndex: exact, lemma: card.lemma }
+    return null
+  }
+  const needle = card.surface || card.lemma
+  const found = script.lines.findIndex((line) => line.text.includes(needle))
+  if (found < 0) return null
+  return { scriptId: script.id, lineIndex: found, lemma: card.lemma }
 }
 
 export function readerHref(jump: ReaderJump): string {

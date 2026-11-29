@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readerHref, readerJumpFor } from './deckActions.ts'
+import { readerHref, readerJumpFor, returnToScriptHref } from './deckActions.ts'
 import {
   PASTE_NOTE,
   PASTE_TITLE,
@@ -240,6 +240,40 @@ describe('pasteScriptFrom', () => {
     expect(cardInSource(named!, '温茶', [renamed.script])).toBe(true)
     expect(cardInSource(named!, '冷茶', [renamed.script])).toBe(false)
     expect(orderedSourceTitles([named!], [], [renamed.script])).toEqual(['温茶'])
+  })
+
+  it('keeps the quoted sentence when 改原文 deletes that line', () => {
+    const before = pasteScriptFrom('春：雨が止んだ。\n透：傘を閉じよう。', 'paste-rain', now, '雨停了')
+    const after = pasteScriptFrom('春：雨が止んだ。', 'paste-rain', now, '雨停了')
+    if (!before.ok || !after.ok) throw new Error('paste failed')
+    const fsrs = { reps: 2 }
+    const card = {
+      scriptId: 'paste-rain',
+      scriptTitle: '雨停了',
+      sentence: '傘を閉じよう。',
+      speaker: '透',
+      lemma: '傘',
+      surface: '傘',
+      lineIndex: 1,
+      fsrs,
+      examples: [
+        {
+          sentence: '傘を閉じよう。',
+          speaker: '透',
+          scriptId: 'paste-rain',
+          scriptTitle: '雨停了',
+          lineIndex: 1,
+        },
+      ],
+    }
+    const [kept] = reviseCardsForScript([card], before.script, after.script)
+    expect(kept?.sentence).toBe('傘を閉じよう。')
+    expect(kept?.examples?.[0]?.sentence).toBe('傘を閉じよう。')
+    expect(kept?.fsrs).toBe(fsrs)
+    expect(kept).not.toBeUndefined()
+    const jump = readerJumpFor(kept!, [after.script])
+    expect(jump).toBeNull()
+    expect(returnToScriptHref(kept!, [after.script])).toBe('/?script=paste-rain')
   })
 
   it('lets 查看原句 return to the pasted script and select the word', () => {

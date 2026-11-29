@@ -46,6 +46,15 @@ describe('sample lexicon', () => {
     expect(glossAt('紙はもう一枚ある。', '枚')).toEqual({ reading: 'まい', gloss: '张' })
     expect(glossAt('今日の補習、サボるつもりだったんだけど。', '補習')).toEqual({ reading: 'ほしゅう', gloss: '课外补习' })
     expect(glossAt('この絵が乾くまで、ここにいよ。', '乾く')).toEqual({ reading: 'かわく', gloss: '变干' })
+    expect(glossAt('寂しいよ。でも、寂しいまま覚えておく。', '寂しい')).toEqual({ reading: 'さびしい', gloss: '寂寞' })
+    expect(glossAt('古本屋の二階。', '古本屋')).toEqual({ reading: 'ふるほんや', gloss: '旧书店' })
+    expect(glossAt('蓮の靴、もうびしょびしょ。', '蓮')).toEqual({ reading: 'れん', gloss: '莲' })
+    const ren = analyzeLine(tokenize, '蓮の靴、もうびしょびしょ。').find((token) => token.surface === '蓮')
+    const under = analyzeLine(tokenize, 'バス停の屋根の下で。').find((token) => token.surface === '下')
+    const gate = analyzeLine(tokenize, 'この店の隠れた入り口だから。').find((token) => token.surface === '入り口')
+    expect(ren?.reading).toBe('れん')
+    expect(under?.reading).toBe('した')
+    expect(gate?.reading).toBe('いりぐち')
   })
 
   it('does not leave a content word as raw tokenizer output', () => {
