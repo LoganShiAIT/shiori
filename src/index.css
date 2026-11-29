@@ -32,6 +32,10 @@
   box-sizing: border-box;
 }
 
+html {
+  scroll-padding-top: var(--header-clearance, 128px);
+}
+
 html,
 body,
 #root {
@@ -322,6 +326,13 @@ button {
   font-size: 22px;
   line-height: 2.4;
   text-wrap: pretty;
+}
+
+.utterance,
+.direction,
+.gloss,
+.token {
+  scroll-margin-top: var(--header-clearance, 128px);
 }
 
 .ruby-line {

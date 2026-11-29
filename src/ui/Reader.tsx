@@ -19,6 +19,7 @@ import { batchLabel, contentSpots, deckWord, dueHint, glossPrimaryLabel, moveSel
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
+import { headerClearance, selectionScrollY } from '../lib/scroll.ts'
 import {
   PASTE_TITLE,
   pasteFailureMessage,
@@ -83,6 +84,64 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }, [tokenizer, lines])
 
   useEffect(() => () => haltSpeech(browserSpeech()), [])
+
+  useEffect(() => {
+    const header = document.querySelector('.topbar')
+    if (!header) return
+    const apply = () => {
+      document.documentElement.style.setProperty('--header-clearance', `${headerClearance(header.getBoundingClientRect().height)}px`)
+    }
+    apply()
+    window.addEventListener('resize', apply)
+    return () => window.removeEventListener('resize', apply)
+  }, [])
+
+  useEffect(() => {
+    if (!selected) return
+    let cancel = false
+    const place = () => {
+      if (cancel) return
+      const line = document.querySelector(`[data-line="${selected.line}"]`)
+      const gloss = document.querySelector('.gloss')
+      const header = document.querySelector('.topbar')
+      const head = gloss?.querySelector('.headword') ?? gloss?.querySelector('.lemma') ?? gloss
+      if (!line || !gloss || !header || !head) return
+      const lineRect = line.getBoundingClientRect()
+      const glossRect = gloss.getBoundingClientRect()
+      if (glossRect.top < lineRect.bottom - 8) return
+      const scrollY = window.scrollY
+      const box = (node: Element) => {
+        const rects = [node.getBoundingClientRect(), ...[...node.querySelectorAll('ruby, rt')].map((child) => child.getBoundingClientRect())]
+        return {
+          top: scrollY + Math.min(...rects.map((rect) => rect.top)),
+          bottom: scrollY + Math.max(...rects.map((rect) => rect.bottom)),
+        }
+      }
+      const lines = [...document.querySelectorAll('[data-line]')].map(box)
+      const lineBox = box(line)
+      const next = selectionScrollY({
+        scrollY,
+        viewportHeight: window.innerHeight,
+        headerHeight: header.getBoundingClientRect().height,
+        lineTop: lineBox.top,
+        lineBottom: lineBox.bottom,
+        glossTop: scrollY + glossRect.top,
+        glossHeadBottom: scrollY + head.getBoundingClientRect().bottom,
+        lines,
+      })
+      if (Math.abs(next - scrollY) < 2) return
+      window.scrollTo({ top: next, behavior: 'auto' })
+    }
+    const frame = window.requestAnimationFrame(place)
+    const fonts = document.fonts?.ready.then(place)
+    const later = window.setTimeout(place, 80)
+    return () => {
+      cancel = true
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(later)
+      void fonts
+    }
+  }, [selected])
 
   useEffect(() => {
     if (!jump || jump.scriptId !== source || !tokenizer) return
