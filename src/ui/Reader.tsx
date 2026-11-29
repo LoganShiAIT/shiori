@@ -5,12 +5,23 @@ import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
 import { deckWord, dueHint, glossPrimaryLabel, planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
-import { PASTE_TITLE, pasteFailureMessage, pasteScriptFrom, scriptHeading, type StoredScript } from '../lib/paste.ts'
+import {
+  PASTE_TITLE,
+  pasteFailureMessage,
+  pasteScriptFrom,
+  pasteTabLabel,
+  restoreReaderPlace,
+  scriptHeading,
+  withReaderPlace,
+  type ReaderPlace,
+  type StoredScript,
+} from '../lib/paste.ts'
 import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
 import { analyzeLine, posLabel, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
+import { CardEdit } from './CardEdit.tsx'
 import { RubyLine } from './Ruby.tsx'
 import { useTokenizer } from './useTokenizer.ts'
 
@@ -36,6 +47,8 @@ export function Reader() {
   const [explainText, setExplainText] = useState('')
   const [explainLabel, setExplainLabel] = useState<'本地讲解' | '模型讲解'>('本地讲解')
   const [remoteKey, setRemoteKey] = useState('')
+  const [editingCard, setEditingCard] = useState(false)
+  const places = useRef(new Map<string, ReaderPlace>())
 
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
   const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
@@ -124,15 +137,34 @@ export function Reader() {
   }, [library.ready, library.lastScriptId, library.scripts])
 
   function chooseSource(next: SourceId) {
+    if (next !== source) {
+      places.current = withReaderPlace(places.current, source, { scroll: window.scrollY, selected })
+    }
+    const place = restoreReaderPlace(places.current, next)
     restoredScript.current = true
     setSource(next)
-    setSelected(null)
+    setSelected(next === 'paste' ? null : place.selected)
     setNotice(null)
+    setEditingCard(false)
     if (next !== source) setPasteNote(null)
     if (next !== 'paste') {
       setEditing(false)
       library.setLastScriptId(next)
     }
+    const top = next === 'paste' ? 0 : place.scroll
+    window.requestAnimationFrame(() => {
+      window.scrollTo({ top, behavior: scrollBehavior(prefersReducedMotion()) })
+    })
+  }
+
+  function removePaste(id: string) {
+    places.current.delete(id)
+    void library.removeScript(id)
+    setSource('paste')
+    setSelected(null)
+    setEditing(false)
+    setEditingCard(false)
+    if (library.lastScriptId === id) library.setLastScriptId(null)
   }
 
   function acceptPaste(text: string, id: string = crypto.randomUUID()) {
@@ -267,18 +299,16 @@ export function Reader() {
             className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
             onClick={() => chooseSource(item.id)}
           >
-            {library.scripts.length > 1 ? scriptHeading(item.lines) : PASTE_TITLE}
+            {pasteTabLabel(item)}
           </button>
         ))}
-        {library.scripts.length === 0 && (
-          <button
-            type="button"
-            className={source === 'paste' ? 'toc-btn is-active' : 'toc-btn'}
-            onClick={() => chooseSource('paste')}
-          >
-            {PASTE_TITLE}
-          </button>
-        )}
+        <button
+          type="button"
+          className={source === 'paste' ? 'toc-btn is-active' : 'toc-btn'}
+          onClick={() => chooseSource('paste')}
+        >
+          {PASTE_TITLE}
+        </button>
         <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
           {batch.length > 0 ? `将加入 ${batch.length} 张` : '都已在书签里'}
         </button>
@@ -319,17 +349,22 @@ export function Reader() {
         )}
 
         {savedScript && !editing && (
-          <button
-            type="button"
-            className="text-btn revise"
-            onClick={() => {
-              setDraft(savedScript.sourceText)
-              setEditing(true)
-              setNotice(null)
-            }}
-          >
-            改原文
-          </button>
+          <p className="script-tools">
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setDraft(savedScript.sourceText)
+                setEditing(true)
+                setNotice(null)
+              }}
+            >
+              改原文
+            </button>
+            <button type="button" className="text-btn" onClick={() => removePaste(savedScript.id)}>
+              移出
+            </button>
+          </p>
         )}
 
         {notice && <p className="note-line">{notice}</p>}
@@ -421,6 +456,21 @@ export function Reader() {
                 </button>
               </div>
               {savedDue && <p className="due-hint">{savedDue}</p>}
+              {wordSaved && savedCard && editingCard && (
+                <CardEdit
+                  card={savedCard}
+                  onSave={(edits) => {
+                    library.updateCard(savedCard.id, edits)
+                    setEditingCard(false)
+                  }}
+                  onCancel={() => setEditingCard(false)}
+                />
+              )}
+              {wordSaved && savedCard && !editingCard && (
+                <button type="button" className="text-btn card-edit" onClick={() => setEditingCard(true)}>
+                  修改
+                </button>
+              )}
               <label className="deck-pick">
                 收入到
                 <select className="quiet-select" value={activeDeckId} onChange={(event) => setDeckId(event.target.value)}>

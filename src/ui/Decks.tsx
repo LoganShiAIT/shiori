@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { toAnkiTsv, downloadText } from '../lib/anki.ts'
-import { dueTodayLabel, matchesDeckQuery } from '../lib/deckActions.ts'
+import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { formatDue, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { useLibrary } from '../state/library.tsx'
+import { CardEdit } from './CardEdit.tsx'
 
 export function Decks({ go }: { go: (to: string) => void }) {
   const library = useLibrary()
@@ -13,6 +14,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [toast, setToast] = useState<string | null>(null)
   const [now] = useState(() => new Date())
   const [query, setQuery] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!toast) return
@@ -34,9 +36,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   }
 
   function exportDeck(deck: Deck) {
-    const rows = library.cards
-      .filter((card) => card.deckId === deck.id)
-      .map((card) => ({
+    const rows = cardsInView(library.cards, deck.id, query).map((card) => ({
         lemma: card.lemma,
         reading: card.reading,
         meaning: card.meaning,
@@ -44,10 +44,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         explanation: card.explanation,
         deck: deck.name,
       }))
-    if (rows.length === 0) {
-      setToast('这一叠还是空的')
-      return
-    }
+    if (rows.length === 0) return
     downloadText(`shiori-${deck.name}.txt`, toAnkiTsv(rows))
   }
 
@@ -90,8 +87,9 @@ export function Decks({ go }: { go: (to: string) => void }) {
       )}
 
       {library.decks.map((deck) => {
-        const cards = library.cards.filter((card) => card.deckId === deck.id && matchesDeckQuery(card, query))
+        const cards = cardsInView(library.cards, deck.id, query)
         if (query.trim() && cards.length === 0) return null
+        const href = reviewHref(deck.id, cards, query)
         const due = cards.filter((card) => isDue(card.fsrs.due, now)).length
         return (
           <section key={deck.id} className="deck-block">
@@ -103,7 +101,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 </p>
               </div>
               <div className="deck-tools">
-                <button type="button" className="text-btn" onClick={() => go(`/review?deck=${deck.id}`)}>
+                <button type="button" className="text-btn" disabled={!href} onClick={() => href && go(href)}>
                   复习这一叠
                 </button>
                 <button type="button" className="text-btn" onClick={() => exportDeck(deck)}>
@@ -133,10 +131,25 @@ export function Decks({ go }: { go: (to: string) => void }) {
                   </button>
                   <span className="row-side">
                     <span className="row-when">{formatDue(card.fsrs.due, now)}</span>
+                    <button type="button" className="text-btn" onClick={() => setEditingId(editingId === card.id ? null : card.id)}>
+                      修改
+                    </button>
                     <button type="button" className="text-btn" onClick={() => library.removeCard(card.id)}>
                       移出
                     </button>
                   </span>
+                  {editingId === card.id && (
+                    <div className="row-extra">
+                      <CardEdit
+                        card={card}
+                        onSave={(edits) => {
+                          library.updateCard(card.id, edits)
+                          setEditingId(null)
+                        }}
+                        onCancel={() => setEditingId(null)}
+                      />
+                    </div>
+                  )}
                   {open && (
                     <div className="row-extra">
                       <p className="row-sentence jp" lang="ja">

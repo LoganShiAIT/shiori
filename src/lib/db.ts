@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import { DEFAULT_DECK_ID, DEFAULT_DECK_NAME } from '../data/lexicon.ts'
 import type { KnowledgeCard } from './cards.ts'
+import type { StoredSitting } from './deckActions.ts'
 import type { StoredScript } from './paste.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from './study.ts'
 
@@ -14,6 +15,7 @@ export type ShioriPrefs = {
   id: 'main'
   studyMode: StudyMode
   lastScriptId: string | null
+  sitting: StoredSitting | null
 }
 
 type ShioriSchema = {
@@ -37,7 +39,14 @@ type ShioriSchema = {
 }
 
 export function defaultPrefs(): ShioriPrefs {
-  return { id: 'main', studyMode: DEFAULT_STUDY_MODE, lastScriptId: null }
+  return { id: 'main', studyMode: DEFAULT_STUDY_MODE, lastScriptId: null, sitting: null }
+}
+
+function normalizeSitting(value: unknown): StoredSitting | null {
+  if (!value || typeof value !== 'object') return null
+  const sitting = value as StoredSitting
+  if (!sitting.id || (sitting.scope !== 'due' && sitting.scope !== 'all') || !Array.isArray(sitting.entries)) return null
+  return { ...sitting, filterKey: sitting.filterKey ?? '', deckId: sitting.deckId ?? 'all' }
 }
 
 export function normalizeStudyMode(value: unknown): StudyMode {
@@ -52,6 +61,7 @@ export interface CardStore {
   deleteCard(id: string): Promise<void>
   savePrefs(prefs: ShioriPrefs): Promise<void>
   saveScript(script: StoredScript): Promise<void>
+  deleteScript(id: string): Promise<void>
 }
 
 export function defaultDeck(now = new Date()): Deck {
@@ -82,6 +92,9 @@ export function memoryStore(seed = true): CardStore {
     },
     async saveScript(script) {
       scripts.set(script.id, script)
+    },
+    async deleteScript(id) {
+      scripts.delete(id)
     },
   }
 }
@@ -119,7 +132,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
           db.getAll('scripts'),
         ])
         const prefs = stored
-          ? { ...defaultPrefs(), ...stored, studyMode: normalizeStudyMode(stored.studyMode) }
+          ? { ...defaultPrefs(), ...stored, studyMode: normalizeStudyMode(stored.studyMode), sitting: normalizeSitting(stored.sitting) }
           : defaultPrefs()
         return { decks, cards, prefs, scripts }
       },
@@ -137,6 +150,9 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
       },
       async saveScript(script) {
         await db.put('scripts', script)
+      },
+      async deleteScript(id) {
+        await db.delete('scripts', id)
       },
     }
     return { store, persistent: true }

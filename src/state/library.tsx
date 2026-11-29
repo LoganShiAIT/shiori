@@ -1,6 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { applyGrade, createKnowledgeCard, isSameCard, type CardDraft, type KnowledgeCard } from '../lib/cards.ts'
+import {
+  applyCardEdits,
+  applyGrade,
+  createKnowledgeCard,
+  isSameCard,
+  type CardDraft,
+  type CardEdits,
+  type KnowledgeCard,
+} from '../lib/cards.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
+import type { StoredSitting } from '../lib/deckActions.ts'
 import type { StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
@@ -13,8 +22,12 @@ type LibraryApi = {
   studyMode: StudyMode
   lastScriptId: string | null
   scripts: StoredScript[]
+  sitting: StoredSitting | null
   addDeck: (name: string) => Promise<Deck | null>
   saveScript: (script: StoredScript) => Promise<void>
+  removeScript: (id: string) => Promise<void>
+  updateCard: (id: string, edits: CardEdits) => void
+  setSitting: (sitting: StoredSitting | null) => void
   addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
   grade: (id: string, name: GradeName) => void
   restoreCard: (card: KnowledgeCard) => void
@@ -33,6 +46,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [studyMode, setStudyModeState] = useState<StudyMode>(DEFAULT_STUDY_MODE)
   const [lastScriptId, setLastScriptIdState] = useState<string | null>(null)
   const [scripts, setScripts] = useState<StoredScript[]>([])
+  const [sitting, setSittingState] = useState<StoredSitting | null>(null)
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
   const prefsRef = useRef<ShioriPrefs>(defaultPrefs())
@@ -53,6 +67,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           prefsRef.current = data.prefs
           setStudyModeState(data.prefs.studyMode)
           setLastScriptIdState(data.prefs.lastScriptId)
+          setSittingState(data.prefs.sitting)
           setScripts(data.scripts)
           setPersistent(stored)
           setReady(true)
@@ -129,6 +144,32 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     await storeRef.current?.saveScript(script)
   }, [])
 
+  const removeScript = useCallback(async (id: string) => {
+    setScripts((prev) => prev.filter((script) => script.id !== id))
+    if (prefsRef.current.lastScriptId === id) {
+      const next = { ...prefsRef.current, lastScriptId: null }
+      prefsRef.current = next
+      setLastScriptIdState(null)
+      void storeRef.current?.savePrefs(next)
+    }
+    await storeRef.current?.deleteScript(id)
+  }, [])
+
+  const updateCard = useCallback((id: string, edits: CardEdits) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = applyCardEdits(current, edits)
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const setSitting = useCallback((nextSitting: StoredSitting | null) => {
+    const next = { ...prefsRef.current, sitting: nextSitting }
+    prefsRef.current = next
+    setSittingState(nextSitting)
+    void storeRef.current?.savePrefs(next)
+  }, [])
+
   const setLastScriptId = useCallback((id: string | null) => {
     const next = { ...prefsRef.current, lastScriptId: id }
     prefsRef.current = next
@@ -145,8 +186,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       studyMode,
       lastScriptId,
       scripts,
+      sitting,
       addDeck,
       saveScript,
+      removeScript,
+      updateCard,
+      setSitting,
       addCard,
       grade,
       restoreCard,
@@ -162,8 +207,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       studyMode,
       lastScriptId,
       scripts,
+      sitting,
       addDeck,
       saveScript,
+      removeScript,
+      updateCard,
+      setSitting,
       addCard,
       grade,
       restoreCard,

@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { readerHref, readerJumpFor } from './deckActions.ts'
-import { PASTE_NOTE, PASTE_TITLE, pasteFailureMessage, pasteScriptFrom, scriptHeading } from './paste.ts'
+import {
+  PASTE_NOTE,
+  PASTE_TITLE,
+  pasteFailureMessage,
+  pasteScriptFrom,
+  pasteTabLabel,
+  restoreReaderPlace,
+  scriptHeading,
+  withReaderPlace,
+} from './paste.ts'
 
 describe('pasteScriptFrom', () => {
   const now = new Date('2026-04-01T00:00:00.000Z')
@@ -24,6 +33,15 @@ describe('pasteScriptFrom', () => {
       { type: 'speech', speaker: '透', text: '職員室に戻ったよ。' },
     ])
     expect(scriptHeading(result.script.lines)).toBe('まだ、雨が降っている。')
+    expect(pasteTabLabel(result.script)).toBe('まだ、雨が降っている。')
+    expect(pasteTabLabel(result.script)).not.toBe(PASTE_TITLE)
+  })
+
+  it('restores scroll and the selected word when a manuscript tab is opened again', () => {
+    const place = { scroll: 240, selected: { line: 1, token: 2 } }
+    const places = withReaderPlace(new Map(), 'paste-1', place)
+    expect(restoreReaderPlace(places, 'paste-1')).toEqual(place)
+    expect(restoreReaderPlace(places, 'missing')).toEqual({ scroll: 0, selected: null })
   })
 
   it('lets 查看原句 return to the pasted script and select the word', () => {

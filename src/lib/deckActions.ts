@@ -36,6 +36,21 @@ export function matchesDeckQuery(card: { lemma: string; reading: string; meaning
   return [card.lemma, card.reading, card.meaning].some((part) => part.toLocaleLowerCase().includes(needle))
 }
 
+export function cardsInView<T extends { deckId: string; lemma: string; reading: string; meaning: string }>(
+  cards: T[],
+  deckId: string,
+  query: string,
+): T[] {
+  return cards.filter((card) => card.deckId === deckId && matchesDeckQuery(card, query))
+}
+
+/** Filtered review lists the visible ids. An empty filter does not open a session. */
+export function reviewHref(deckId: string, visible: { id: string }[], query: string): string | null {
+  if (visible.length === 0) return null
+  if (!query.trim()) return `/review?deck=${encodeURIComponent(deckId)}`
+  return `/review?deck=${encodeURIComponent(deckId)}&cards=${visible.map((card) => card.id).join(',')}`
+}
+
 export function deckWord(cards: KnowledgeCard[], deckId: string, lemma: string): KnowledgeCard | undefined {
   return cards.find((card) => card.deckId === deckId && card.kind === 'word' && card.lemma === lemma)
 }
@@ -119,6 +134,41 @@ export type UndoEntry = {
   grade: GradeName
 }
 
+export type StoredSitting = {
+  id: string
+  scope: 'due' | 'all'
+  deckId: string
+  filterKey: string
+  entries: UndoEntry[]
+}
+
+export function sameSitting(
+  sitting: StoredSitting | null | undefined,
+  scope: 'due' | 'all',
+  deckId: string,
+  filterKey: string,
+): boolean {
+  return Boolean(sitting && sitting.scope === scope && sitting.deckId === deckId && (sitting.filterKey ?? '') === filterKey)
+}
+
+export function canUndo(cards: KnowledgeCard[], entry: UndoEntry | undefined): boolean {
+  if (!entry?.before?.id || !entry.before.fsrs) return false
+  const current = cards.find((card) => card.id === entry.before.id)
+  if (!current) return false
+  return (
+    current.fsrs.due !== entry.before.fsrs.due ||
+    current.fsrs.reps !== entry.before.fsrs.reps ||
+    current.fsrs.stability !== entry.before.fsrs.stability
+  )
+}
+
+export function liveUndoStack(cards: KnowledgeCard[], entries: UndoEntry[]): UndoEntry[] {
+  const safe = [...entries]
+  while (safe.length > 0 && !canUndo(cards, safe[safe.length - 1])) safe.pop()
+  return safe
+}
+
 export function applyUndo(cards: KnowledgeCard[], entry: UndoEntry): KnowledgeCard[] {
-  return cards.map((card) => (card.id === entry.before.id ? entry.before : card))
+  if (!canUndo(cards, entry)) return cards
+  return cards.map((card) => (card.id === entry.before.id ? { ...card, fsrs: entry.before.fsrs } : card))
 }

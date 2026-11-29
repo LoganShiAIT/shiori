@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { applyGrade, createKnowledgeCard, draftSentenceCard, draftWordCard, isSameCard, type CardDraft } from './cards.ts'
+import {
+  applyCardEdits,
+  applyGrade,
+  cardEditDraft,
+  createKnowledgeCard,
+  draftSentenceCard,
+  draftWordCard,
+  isSameCard,
+  reviewBackNote,
+  type CardDraft,
+} from './cards.ts'
+import { memoryStore } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
 const hoshuu: AnalyzedToken = {
@@ -109,5 +120,36 @@ describe('createKnowledgeCard', () => {
     expect(next.fsrs.reps).toBe(1)
     expect(new Date(next.fsrs.due).getTime()).toBeGreaterThan(now.getTime())
     expect(card.fsrs.reps).toBe(0)
+  })
+})
+
+describe('card edits', () => {
+  const now = new Date('2026-04-01T00:00:00.000Z')
+
+  it('saves reading, gloss, and a note without touching the schedule', async () => {
+    const card = createKnowledgeCard(draft(), now, 'card-1')
+    const saved = applyCardEdits(card, { reading: 'ほしゅう', meaning: '课外补习', note: '学校里的说法' })
+    expect(saved.reading).toBe('ほしゅう')
+    expect(saved.meaning).toBe('课外补习')
+    expect(saved.note).toBe('学校里的说法')
+    expect(saved.fsrs).toBe(card.fsrs)
+    expect(reviewBackNote(saved, true)).toBe('学校里的说法')
+    expect(reviewBackNote(saved, false)).toBeNull()
+    expect(reviewBackNote(card, true)).toBeNull()
+    const store = memoryStore()
+    await store.saveCard(saved)
+    const loaded = await store.load()
+    expect(loaded.cards[0]?.note).toBe('学校里的说法')
+    expect(loaded.cards[0]?.meaning).toBe('课外补习')
+    expect(loaded.cards[0]?.fsrs).toEqual(card.fsrs)
+  })
+
+  it('cancel keeps the card as it was', () => {
+    const card = createKnowledgeCard(draft(), now, 'card-1')
+    const draftEdits = cardEditDraft(card)
+    const touched = { ...draftEdits, meaning: '临时改动', note: '不保存' }
+    expect(touched.meaning).not.toBe(card.meaning)
+    expect(cardEditDraft(card)).toEqual({ reading: card.reading, meaning: card.meaning, note: '' })
+    expect(card.note).toBeUndefined()
   })
 })

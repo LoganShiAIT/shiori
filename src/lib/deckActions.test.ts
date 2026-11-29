@@ -7,12 +7,17 @@ import {
   isContentWord,
   isMarkedInDeck,
   planBatch,
+  canUndo,
+  cardsInView,
+  liveUndoStack,
   matchesDeckQuery,
   readerHref,
   readerJumpFor,
+  reviewHref,
+  sameSitting,
   savedLemmas,
 } from './deckActions.ts'
-import { memoryStore } from './db.ts'
+import { defaultPrefs, memoryStore } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
 function token(partial: Partial<AnalyzedToken> & Pick<AnalyzedToken, 'surface' | 'lemma' | 'pos'>): AnalyzedToken {
@@ -51,7 +56,7 @@ describe('mode preference', () => {
     expect(before.prefs.studyMode).toBe('read')
     const card = wordCard('補習', '今日の補習。')
     await store.saveCard(card)
-    await store.savePrefs({ id: 'main', studyMode: 'context', lastScriptId: 'bus-stop' })
+    await store.savePrefs({ id: 'main', studyMode: 'context', lastScriptId: 'bus-stop', sitting: null })
     const after = await store.load()
     expect(after.prefs.studyMode).toBe('context')
     expect(after.prefs.lastScriptId).toBe('bus-stop')
@@ -113,6 +118,22 @@ describe('matchesDeckQuery', () => {
   })
 })
 
+describe('filtered deck actions', () => {
+  const cards = [
+    { id: 'a', deckId: 'shiori', lemma: '職員', reading: 'しょくいん', meaning: '职员' },
+    { id: 'b', deckId: 'shiori', lemma: '先生', reading: 'せんせい', meaning: '老师' },
+    { id: 'c', deckId: 'other', lemma: '先生', reading: 'せんせい', meaning: '老师' },
+  ]
+
+  it('reviews and exports only the visible cards, and refuses an empty filter', () => {
+    expect(cardsInView(cards, 'shiori', '先生').map((card) => card.id)).toEqual(['b'])
+    expect(reviewHref('shiori', cardsInView(cards, 'shiori', '先生'), '先生')).toBe('/review?deck=shiori&cards=b')
+    expect(reviewHref('shiori', cardsInView(cards, 'shiori', ''), '')).toBe('/review?deck=shiori')
+    expect(cardsInView(cards, 'shiori', '没有的词')).toEqual([])
+    expect(reviewHref('shiori', [], '没有的词')).toBeNull()
+  })
+})
+
 describe('readerJumpFor', () => {
   const scripts = [
     {
@@ -148,5 +169,38 @@ describe('applyUndo', () => {
     expect(restored[0]?.fsrs).toEqual(before.fsrs)
     expect(restored[0]?.fsrs.reps).toBe(0)
     expect(restored[1]).toBe(other)
+  })
+
+  it('keeps a later gloss edit and hides undo when the grade cannot be reversed', () => {
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    const before = wordCard('補習', '今日の補習。')
+    const after = { ...applyGrade(before, 'good', now), note: '自己的注' }
+    const restored = applyUndo([after], { before, grade: 'good' })
+    expect(restored[0]?.fsrs).toEqual(before.fsrs)
+    expect(restored[0]?.note).toBe('自己的注')
+    expect(canUndo(restored, { before, grade: 'good' })).toBe(false)
+    expect(canUndo([], { before, grade: 'good' })).toBe(false)
+    expect(liveUndoStack([], [{ before, grade: 'good' }])).toEqual([])
+    expect(liveUndoStack([after], [{ before, grade: 'good' }])).toHaveLength(1)
+  })
+
+  it('restores the same sitting after a reload and starts fresh for another deck', async () => {
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    const before = wordCard('補習', '今日の補習。')
+    const after = applyGrade(before, 'good', now)
+    const sitting = {
+      id: 'sit-1',
+      scope: 'due' as const,
+      deckId: 'shiori',
+      filterKey: '',
+      entries: [{ before, grade: 'good' as const }],
+    }
+    const store = memoryStore()
+    await store.savePrefs({ ...defaultPrefs(), sitting })
+    const loaded = await store.load()
+    expect(sameSitting(loaded.prefs.sitting, 'due', 'shiori', '')).toBe(true)
+    expect(sameSitting(loaded.prefs.sitting, 'due', 'other', '')).toBe(false)
+    expect(liveUndoStack([after], loaded.prefs.sitting?.entries ?? [])).toHaveLength(1)
+    expect(canUndo([after], loaded.prefs.sitting?.entries[0])).toBe(true)
   })
 })

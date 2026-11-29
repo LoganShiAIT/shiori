@@ -22,9 +22,17 @@ export type KnowledgeCard = {
   scriptId?: string
   lineIndex?: number
   explanation: string
+  /** 学习者自己写的短注。空则不显示。 */
+  note?: string
   mode: StudyMode
   createdAt: string
   fsrs: StoredFsrs
+}
+
+export type CardEdits = {
+  reading: string
+  meaning: string
+  note: string
 }
 
 export type CardDraft = Omit<KnowledgeCard, 'id' | 'createdAt' | 'fsrs' | 'mode'>
@@ -43,6 +51,29 @@ export function createKnowledgeCard(draft: CardDraft, now: Date, id: string = cr
     createdAt: now.toISOString(),
     fsrs: emptyFsrs(now),
   }
+}
+
+export function cardEditDraft(card: Pick<KnowledgeCard, 'reading' | 'meaning' | 'note'>): CardEdits {
+  return { reading: card.reading, meaning: card.meaning, note: card.note ?? '' }
+}
+
+export function applyCardEdits(card: KnowledgeCard, edits: CardEdits): KnowledgeCard {
+  const reading = edits.reading.trim()
+  const meaning = edits.meaning.trim()
+  const note = edits.note.trim()
+  return {
+    ...card,
+    reading: reading || card.reading,
+    meaning: meaning || card.meaning,
+    note: note || undefined,
+    fsrs: card.fsrs,
+  }
+}
+
+export function reviewBackNote(card: { note?: string }, revealed: boolean): string | null {
+  if (!revealed) return null
+  const note = card.note?.trim() ?? ''
+  return note || null
 }
 
 export function withStudyMode(card: KnowledgeCard, mode: StudyMode): KnowledgeCard {

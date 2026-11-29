@@ -1,7 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KnowledgeCard } from '../lib/cards.ts'
+import { reviewBackNote, type KnowledgeCard } from '../lib/cards.ts'
 import { clozeSpan } from '../lib/cloze.ts'
-import { applyUndo, dueTodayLabel, readerHref, readerJumpFor, type ScriptRef, type UndoEntry } from '../lib/deckActions.ts'
+import {
+  applyUndo,
+  canUndo,
+  dueTodayLabel,
+  liveUndoStack,
+  readerHref,
+  readerJumpFor,
+  sameSitting,
+  type ScriptRef,
+  type StoredSitting,
+  type UndoEntry,
+} from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
 import { formatInterval, isDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
@@ -33,6 +44,12 @@ export function Review({ go }: { go: (to: string) => void }) {
   const { tokenizer } = useTokenizer()
   const [scope, setScope] = useState<Scope>('due')
   const [deckId, setDeckId] = useState(() => new URLSearchParams(window.location.search).get('deck') || 'all')
+  const [cardIds] = useState(() => {
+    const raw = new URLSearchParams(window.location.search).get('cards')
+    if (!raw) return null as Set<string> | null
+    const ids = raw.split(',').filter(Boolean)
+    return ids.length ? new Set(ids) : null
+  })
   const [revealed, setRevealed] = useState(false)
   const [index, setIndex] = useState(0)
   const [seen, setSeen] = useState(0)
@@ -43,6 +60,10 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [focusId, setFocusId] = useState<string | null>(null)
   const cardsRef = useRef(library.cards)
+  const sittingRef = useRef<StoredSitting | null>(library.sitting)
+  const setSittingRef = useRef(library.setSitting)
+  sittingRef.current = library.sitting
+  setSittingRef.current = library.setSitting
 
   useEffect(() => {
     cardsRef.current = library.cards
@@ -55,8 +76,13 @@ export function Review({ go }: { go: (to: string) => void }) {
     ],
     [library.scripts],
   )
-  const pool = library.cards.filter((card) => deckId === 'all' || card.deckId === deckId)
-  const sessionKey = `${scope}:${deckId}:${library.ready}`
+  const filterKey = cardIds ? [...cardIds].sort().join(',') : ''
+  const pool = library.cards.filter((card) => {
+    if (deckId !== 'all' && card.deckId !== deckId) return false
+    if (cardIds && !cardIds.has(card.id)) return false
+    return true
+  })
+  const sessionKey = `${scope}:${deckId}:${filterKey}:${library.ready}`
 
   useEffect(() => {
     if (!library.ready || deckId === 'all') return
@@ -64,8 +90,13 @@ export function Review({ go }: { go: (to: string) => void }) {
   }, [deckId, library.decks, library.ready])
 
   useEffect(() => {
+    if (!library.ready) return
     const stamp = new Date()
-    const rows = cardsRef.current.filter((card) => deckId === 'all' || card.deckId === deckId)
+    const rows = cardsRef.current.filter((card) => {
+      if (deckId !== 'all' && card.deckId !== deckId) return false
+      if (cardIds && !cardIds.has(card.id)) return false
+      return true
+    })
     const dueNow = rows.filter((card) => isDue(card.fsrs.due, stamp)).length
     setAnchor(stamp.getTime())
     setSessionTotal(scope === 'due' ? dueNow : rows.length)
@@ -73,9 +104,23 @@ export function Review({ go }: { go: (to: string) => void }) {
     setIndex(0)
     setRevealed(false)
     setTally(emptyTally())
-    setUndoStack([])
     setFocusId(null)
-  }, [sessionKey, deckId, scope])
+    const stored = sittingRef.current
+    if (sameSitting(stored, scope, deckId, filterKey)) {
+      const live = liveUndoStack(cardsRef.current, stored?.entries ?? [])
+      setUndoStack(live)
+      if (stored && live.length !== stored.entries.length) {
+        const pruned = { ...stored, entries: live }
+        sittingRef.current = pruned
+        setSittingRef.current(pruned)
+      }
+    } else {
+      const fresh: StoredSitting = { id: crypto.randomUUID(), scope, deckId, filterKey, entries: [] }
+      sittingRef.current = fresh
+      setUndoStack([])
+      setSittingRef.current(fresh)
+    }
+  }, [sessionKey, deckId, scope, filterKey])
 
   const now = new Date(anchor)
   const queue = sortCards(scope === 'due' ? pool.filter((card) => isDue(card.fsrs.due, now)) : pool)
@@ -90,6 +135,11 @@ export function Review({ go }: { go: (to: string) => void }) {
     function onKey(event: KeyboardEvent) {
       const tag = (event.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      if (event.key === 'Backspace' && canUndo(library.cards, undoStack[undoStack.length - 1])) {
+        event.preventDefault()
+        undoLast()
+        return
+      }
       if (!current) return
       if (event.key === ' ' || event.key === 'Enter') {
         event.preventDefault()
@@ -112,11 +162,6 @@ export function Review({ go }: { go: (to: string) => void }) {
         setRevealed(false)
         return
       }
-      if (event.key === 'Backspace' && undoStack.length > 0) {
-        event.preventDefault()
-        undoLast()
-        return
-      }
       if (!revealed) return
       const grades: Record<string, GradeName> = { '1': 'again', '2': 'hard', '3': 'good', '4': 'easy' }
       const grade = grades[event.key]
@@ -129,11 +174,22 @@ export function Review({ go }: { go: (to: string) => void }) {
   })
 
   function undoLast() {
-    const entry = undoStack[undoStack.length - 1]
-    if (!entry) return
+    const live = liveUndoStack(library.cards, sittingRef.current?.entries ?? undoStack)
+    const entry = live[live.length - 1]
+    if (!entry || !canUndo(library.cards, entry)) {
+      setUndoStack([])
+      return
+    }
     const restored = applyUndo(library.cards, entry).find((card) => card.id === entry.before.id)
     if (restored) library.restoreCard(restored)
-    setUndoStack((stack) => stack.slice(0, -1))
+    const entries = live.slice(0, -1)
+    const nextSitting: StoredSitting = {
+      ...(sittingRef.current ?? { id: crypto.randomUUID(), scope, deckId, filterKey, entries: [] }),
+      entries,
+    }
+    sittingRef.current = nextSitting
+    library.setSitting(nextSitting)
+    setUndoStack(entries)
     setFocusId(entry.before.id)
     setRevealed(false)
     setSeen((value) => Math.max(0, value - 1))
@@ -147,7 +203,18 @@ export function Review({ go }: { go: (to: string) => void }) {
 
   function commit(grade: GradeName) {
     if (!current) return
-    setUndoStack((stack) => [...stack, { before: current, grade }])
+    const entry: UndoEntry = { before: current, grade }
+    const base: StoredSitting = sittingRef.current ?? {
+      id: crypto.randomUUID(),
+      scope,
+      deckId,
+      filterKey,
+      entries: [],
+    }
+    const nextSitting = { ...base, scope, deckId, filterKey, entries: [...base.entries, entry] }
+    sittingRef.current = nextSitting
+    library.setSitting(nextSitting)
+    setUndoStack(nextSitting.entries)
     setFocusId(null)
     library.grade(current.id, grade)
     setRevealed(false)
@@ -183,7 +250,8 @@ export function Review({ go }: { go: (to: string) => void }) {
     return <p className="loading">正在打开书签</p>
   }
 
-  const endActions = sessionEndActions(undoStack.length > 0)
+  const undoReady = canUndo(library.cards, undoStack[undoStack.length - 1])
+  const endActions = sessionEndActions(undoReady)
 
   return (
     <section className="review">
@@ -260,9 +328,20 @@ export function Review({ go }: { go: (to: string) => void }) {
           <p className="kicker">到期</p>
           <h1 className="empty-title">没有要看的卡片</h1>
           <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '这一叠先歇着。'}</p>
-          <button type="button" className="text-btn" onClick={openAll}>
-            全部过一遍
-          </button>
+          {undoReady ? (
+            <div className="session-actions">
+              <button type="button" className="text-btn" onClick={openAll}>
+                全部过一遍
+              </button>
+              <button type="button" className="text-btn" onClick={undoLast}>
+                撤销上一张
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="text-btn" onClick={openAll}>
+              全部过一遍
+            </button>
+          )}
         </div>
       )}
 
@@ -327,9 +406,9 @@ export function Review({ go }: { go: (to: string) => void }) {
           <p className="hint">
             {revealed ? '1 重来 · 2 困难 · 3 一般 · 4 容易' : '空格 显示'}
             {' · 〔 〕 换看法'}
-            {undoStack.length > 0 ? ' · 退格 撤销' : ''}
+            {undoReady ? ' · 退格 撤销' : ''}
           </p>
-          {undoStack.length > 0 && (
+          {undoReady && (
             <p className="undo-row">
               <button type="button" className="text-btn" onClick={undoLast}>
                 撤销上一张
@@ -392,6 +471,7 @@ function CardFace({
         </p>
       )}
       {plan.meaning && <p className="card-meaning">{card.meaning}</p>}
+      {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
       {plan.cloze && (
         <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
           {card.kind === 'sentence' ? card.sentence : cloze || card.sentence}

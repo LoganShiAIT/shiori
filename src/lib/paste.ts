@@ -26,6 +26,30 @@ export function scriptHeading(lines: { text: string }[]): string {
   return `${chars.slice(0, 16).join('')}…`
 }
 
+/** Manuscript tab for a stored paste. Always the first line, even when it is the only paste. */
+export function pasteTabLabel(script: { lines: { text: string }[] }): string {
+  return scriptHeading(script.lines)
+}
+
+export type ReaderPlace = {
+  scroll: number
+  selected: { line: number; token: number } | null
+}
+
+export function withReaderPlace(
+  places: ReadonlyMap<string, ReaderPlace>,
+  id: string,
+  place: ReaderPlace,
+): Map<string, ReaderPlace> {
+  const next = new Map(places)
+  next.set(id, place)
+  return next
+}
+
+export function restoreReaderPlace(places: ReadonlyMap<string, ReaderPlace>, id: string): ReaderPlace {
+  return places.get(id) ?? { scroll: 0, selected: null }
+}
+
 export function pasteFailureMessage(): string {
   return '没有读到剪贴板。'
 }
