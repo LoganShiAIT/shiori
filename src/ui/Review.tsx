@@ -10,6 +10,8 @@ import {
   readerJumpFor,
   returnToScriptHref,
   reviewCountdown,
+  reviewDeckChoices,
+  reviewDeckLabel,
   sameSitting,
   savedLemmas,
   undoInView,
@@ -71,6 +73,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [tally, setTally] = useState<SessionTally>(emptyTally)
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [focusId, setFocusId] = useState<string | null>(null)
+  const [deckMenu, setDeckMenu] = useState(false)
   const cardsRef = useRef(library.cards)
   const sittingRef = useRef<StoredSitting | null>(library.sitting)
   const setSittingRef = useRef(library.setSitting)
@@ -299,18 +302,40 @@ export function Review({ go }: { go: (to: string) => void }) {
             全部
           </button>
           {library.decks.length > 1 && (
-            <select className="quiet-select deck-scope" value={deckId} onChange={(event) => setDeckId(event.target.value)}>
-              <option value="all">全部牌组</option>
-              {library.decks.map((deck) => (
-                <option key={deck.id} value={deck.id}>
-                  {deck.name}
-                </option>
-              ))}
-            </select>
+            <button
+              type="button"
+              className="deck-menu-toggle"
+              aria-expanded={deckMenu}
+              onClick={() => setDeckMenu((open) => !open)}
+            >
+              {reviewDeckLabel(deckId, library.decks)}
+              <span className="deck-chevron" aria-hidden="true">
+                ▼
+              </span>
+            </button>
           )}
           {library.decks.length <= 1 && deckName && <span className="deck-scope-label">{deckName}</span>}
         </div>
       </div>
+      {deckMenu && library.decks.length > 1 && (
+        <div className="source-row">
+          {reviewDeckChoices(library.decks).map((item, index) => (
+            <span key={item.id}>
+              {index > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={deckId === item.id ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => {
+                  setDeckId(item.id)
+                  setDeckMenu(false)
+                }}
+              >
+                {item.name}
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       {sources.length > 0 && (
         <div className="source-row">
           <button type="button" className={source ? 'scope-btn' : 'scope-btn is-active'} onClick={() => setSource(null)}>
@@ -384,7 +409,7 @@ export function Review({ go }: { go: (to: string) => void }) {
         <div className="empty-stage">
           <p className="kicker">到期</p>
           <h1 className="empty-title">没有要看的卡片</h1>
-          <p className="empty-copy">{emptyDueCopy(nextDue, Boolean(source))}</p>
+          <p className="empty-copy">{emptyDueCopy(nextDue, Boolean(source), deckId === 'all' && library.decks.length > 1)}</p>
           {undoReady ? (
             <div className="session-actions">
               <button type="button" className="text-btn" onClick={openAll}>

@@ -72,6 +72,15 @@ export function dueReviewHref(count: number): string | null {
   return count > 0 ? '/review?deck=all' : null
 }
 
+export function reviewDeckChoices(decks: { id: string; name: string }[]): { id: string; name: string }[] {
+  return [{ id: 'all', name: '全部牌组' }, ...decks]
+}
+
+export function reviewDeckLabel(deckId: string, decks: { id: string; name: string }[]): string {
+  if (deckId === 'all') return '全部牌组'
+  return decks.find((deck) => deck.id === deckId)?.name ?? '全部牌组'
+}
+
 export function sourceTitles<T extends { scriptId?: string; scriptTitle: string }>(
   cards: T[],
   titleOf: (card: T) => string,

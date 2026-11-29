@@ -684,6 +684,20 @@ button {
   font-size: 14px;
 }
 
+.deck-menu-toggle {
+  border: 0;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.28);
+  background: transparent;
+  padding: 2px 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.deck-chevron {
+  margin-left: 4px;
+  font-size: 10px;
+}
+
 .progress-track {
   height: 1px;
   margin-top: 10px;

@@ -130,4 +130,11 @@ describe('soonestDue', () => {
     expect(emptyDueCopy(null, true)).toBe('此稿先歇着。')
     expect(emptyDueCopy('10分后', true)).toBe('下一张 10分后。')
   })
+
+  it('rests an all-decks due queue without a one-deck or one-text line', () => {
+    expect(emptyDueCopy(null, false, true)).toBe('到期的先歇着。')
+    expect(emptyDueCopy(null, true, true)).toBe('此稿先歇着。')
+    expect(emptyDueCopy(null, false, false)).toBe('这一叠先歇着。')
+    expect(emptyDueCopy('10分后', false, true)).toBe('下一张 10分后。')
+  })
 })

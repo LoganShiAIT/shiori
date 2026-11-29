@@ -99,8 +99,10 @@ export function soonestDue(dues: string[], now: Date): string | null {
   return `${formatInterval(now, next)}后`
 }
 
-/** Empty due-queue line. A single manuscript says 此稿; the whole deck says 这一叠. */
-export function emptyDueCopy(countdown: string | null, manuscript = false): string {
+/** Empty due-queue line. One manuscript says 此稿; one deck says 这一叠; every deck says 到期的. */
+export function emptyDueCopy(countdown: string | null, manuscript = false, acrossDecks = false): string {
   if (countdown) return `下一张 ${countdown}。`
-  return manuscript ? '此稿先歇着。' : '这一叠先歇着。'
+  if (manuscript) return '此稿先歇着。'
+  if (acrossDecks) return '到期的先歇着。'
+  return '这一叠先歇着。'
 }

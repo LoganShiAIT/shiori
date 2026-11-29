@@ -26,6 +26,9 @@ import {
   walkAllSlice,
   cardsForSource,
   dueReviewHref,
+  reviewDeckChoices,
+  reviewDeckLabel,
+  cardsInReview,
   reviewHref,
   sourceTitles,
   sameSitting,
@@ -229,6 +232,25 @@ describe('filtered deck actions', () => {
     )
     expect(found.meaning).toBe('雨伞')
     expect(found.source).toBe('雨停了')
+  })
+
+  it('lists every deck beside 全部牌组 so the same review can narrow', () => {
+    const decks = [
+      { id: 'shiori', name: '书签' },
+      { id: 'trip', name: '旅行' },
+    ]
+    expect(reviewDeckChoices(decks).map((item) => item.name)).toEqual(['全部牌组', '书签', '旅行'])
+    expect(reviewDeckLabel('all', decks)).toBe('全部牌组')
+    expect(reviewDeckLabel('trip', decks)).toBe('旅行')
+    const due = { due: '2026-04-01T00:00:00.000Z' }
+    const cards = [
+      { id: 'umbrella', deckId: 'shiori', suspended: false, fsrs: due, scriptId: '', scriptTitle: '', examples: [] },
+      { id: 'rain', deckId: 'trip', suspended: false, fsrs: due, scriptId: '', scriptTitle: '', examples: [] },
+    ]
+    const across = cardsInReview(cards, { source: null, deckId: 'all', scope: 'due' }, [])
+    const trip = cardsInReview(cards, { source: null, deckId: 'trip', scope: 'due' }, [])
+    expect(across.map((card) => card.id)).toEqual(['umbrella', 'rain'])
+    expect(trip.map((card) => card.id)).toEqual(['rain'])
   })
 
   it('opens one due review across decks, and stays closed when nothing is due', () => {
