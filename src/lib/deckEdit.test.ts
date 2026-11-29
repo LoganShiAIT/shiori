@@ -6,6 +6,7 @@ import {
   cardMovePrompt,
   createDeckRecord,
   deckPageMode,
+  showDeckEmptyLine,
   deckRemovePrompt,
   moveCard,
   moveTargets,
@@ -58,8 +59,19 @@ describe('decks', () => {
     expect(cards.filter((card) => card.deckId === 'trip')).toEqual([])
     expect(deckPageMode(0)).toBe('empty')
     expect(deckPageMode(1)).toBe('decks')
+    expect(showDeckEmptyLine(0, 0)).toBe(false)
+    expect(showDeckEmptyLine(2, 0)).toBe(true)
     expect(addDeckId('trip', [home, created!])).toBe('trip')
     expect(addDeckId('missing', [home, created!])).toBe(home.id)
+    const next = addDeckId('trip', [home, created!])
+    const first = createKnowledgeCard(
+      draftWordCard({ tokens: [token], index: 0, sentence: '手紙を書いた。', deckId: next }),
+      now,
+      'card-next',
+    )
+    expect(first.deckId).toBe('trip')
+    expect(first.fsrs).not.toBe(card.fsrs)
+    expect(moveCard(first, home.id).fsrs).toBe(first.fsrs)
     const night = createDeckRecord('夜读', [home, created!], now, 'night')!
     expect(moveTargets(home.id, [home, created!, night]).map((deck) => deck.name)).toEqual(['旅行', '夜读'])
   })

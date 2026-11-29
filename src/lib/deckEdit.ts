@@ -25,9 +25,13 @@ export function canRemoveDeck(deckCount: number): boolean {
   return deckCount > 1
 }
 
-/** No cards: one empty page. Cards anywhere: list the decks, including an empty one. */
+/** No cards: one empty sentence, then the named decks. Cards anywhere: list decks, and an empty deck keeps its own line. */
 export function deckPageMode(cardCount: number): 'empty' | 'decks' {
   return cardCount === 0 ? 'empty' : 'decks'
+}
+
+export function showDeckEmptyLine(pageCardCount: number, deckCardCount: number): boolean {
+  return pageCardCount > 0 && deckCardCount === 0
 }
 
 /** A new card enters the deck the learner named, not always the first one. */

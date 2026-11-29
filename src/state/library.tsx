@@ -21,6 +21,7 @@ import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPref
 import type { StoredSitting } from '../lib/deckActions.ts'
 import { reviseCardsForScript, type StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
+import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { DEFAULT_FURIGANA, type FuriganaMode } from '../lib/furiganaMode.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
 
@@ -55,6 +56,8 @@ type LibraryApi = {
   removeCard: (id: string) => void
   setStudyMode: (mode: StudyMode) => void
   setLastScriptId: (id: string | null) => void
+  chosenDeckId: string
+  setChosenDeckId: (id: string) => void
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null)
@@ -67,6 +70,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [studyMode, setStudyModeState] = useState<StudyMode>(DEFAULT_STUDY_MODE)
   const [furigana, setFuriganaState] = useState<FuriganaMode>(DEFAULT_FURIGANA)
   const [lastScriptId, setLastScriptIdState] = useState<string | null>(null)
+  const [chosenDeckId, setChosenDeckIdState] = useState(DEFAULT_DECK_ID)
   const [scripts, setScripts] = useState<StoredScript[]>([])
   const [sitting, setSittingState] = useState<StoredSitting | null>(null)
   const storeRef = useRef<CardStore | null>(null)
@@ -299,6 +303,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.savePrefs(next)
   }, [])
 
+  const setChosenDeckId = useCallback((id: string) => {
+    setChosenDeckIdState(id)
+  }, [])
+
   const setLastScriptId = useCallback((id: string | null) => {
     const next = { ...prefsRef.current, lastScriptId: id }
     prefsRef.current = next
@@ -338,6 +346,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeCard,
       setStudyMode,
       setLastScriptId,
+      chosenDeckId,
+      setChosenDeckId,
     }),
     [
       ready,
@@ -370,6 +380,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeCard,
       setStudyMode,
       setLastScriptId,
+      chosenDeckId,
+      setChosenDeckId,
     ],
   )
 

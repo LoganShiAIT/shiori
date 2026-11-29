@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { addDeckId } from '../lib/deckEdit.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import {
@@ -69,7 +68,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [batchNote, setBatchNote] = useState<string | null>(null)
   const [selected, setSelected] = useState<{ line: number; token: number } | null>(null)
   const [jump, setJump] = useState<{ line: number; lemma: string; scriptId: string } | null>(null)
-  const [deckId, setDeckId] = useState(DEFAULT_DECK_ID)
+  const [deckId, setDeckId] = useState(library.chosenDeckId)
   const restoredScript = useRef(false)
   const [explainText, setExplainText] = useState('')
   const [explainLabel, setExplainLabel] = useState<'本地讲解' | '模型讲解'>('本地讲解')
@@ -394,6 +393,13 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const lineExamples = savedCard ? listedExamples(savedCard) : []
   const sentenceLabel = exampleLabel(lineExamples, activeLine?.text ?? '')
   const lineStored = sentenceLabel === '已收入此句'
+
+  function chooseDeck(next: string) {
+    const id = addDeckId(next, library.decks)
+    setDeckId(id)
+    library.setChosenDeckId(id)
+    if (savedCard && savedCard.deckId !== id) library.moveCard(savedCard.id, id)
+  }
 
   function currentExample(): CardExample | null {
     if (!activeLine || !activeTokens) return null
@@ -778,10 +784,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                       <button
                         type="button"
                         className={(savedCard?.deckId ?? activeDeckId) === item.id ? 'scope-btn is-active' : 'scope-btn'}
-                        onClick={() => {
-                          setDeckId(item.id)
-                          if (savedCard && savedCard.deckId !== item.id) library.moveCard(savedCard.id, item.id)
-                        }}
+                        onClick={() => chooseDeck(item.id)}
                       >
                         {item.name}
                       </button>
@@ -794,11 +797,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   <select
                     className="quiet-select"
                     value={savedCard?.deckId ?? activeDeckId}
-                    onChange={(event) => {
-                      const next = event.target.value
-                      setDeckId(next)
-                      if (savedCard && savedCard.deckId !== next) library.moveCard(savedCard.id, next)
-                    }}
+                    onChange={(event) => chooseDeck(event.target.value)}
                   >
                     {library.decks.map((item) => (
                       <option key={item.id} value={item.id}>

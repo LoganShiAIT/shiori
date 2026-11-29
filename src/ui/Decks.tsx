@@ -3,7 +3,7 @@ import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } fr
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { cardsInView, deckRowFinding, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
-import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTargets } from '../lib/deckEdit.ts'
+import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTargets, showDeckEmptyLine } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
@@ -200,7 +200,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
       )}
 
-      {deckPageMode(library.cards.length) === 'decks' && library.decks.map((deck) => {
+      {library.decks.map((deck) => {
         const cards = cardsInView(library.cards, deck.id, query)
         if (query.trim() && cards.length === 0) return null
         const href = reviewHref(deck.id, cards, query)
@@ -277,7 +277,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 )}
               </div>
             </div>
-            {cards.length === 0 && <p className="note-line deck-empty">还没有卡片。</p>}
+            {showDeckEmptyLine(library.cards.length, cards.length) && <p className="note-line deck-empty">还没有卡片。</p>}
             {confirmRemoveId === deck.id && (
               <p className="note-line deck-confirm">
                 {deckRemovePrompt(deck.name, library.cards.filter((card) => card.deckId === deck.id).length)}
