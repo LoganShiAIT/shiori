@@ -29,6 +29,21 @@ function glossAt(text: string, surface: string): { reading: string; gloss: strin
 }
 
 describe('sample lexicon', () => {
+  it('reads 一ヶ月 as いっかげつ, and leaves ヶ月 alone', () => {
+    const line = 'どれくらい。一ヶ月？　それとも、もっと。'
+    const token = analyzeLine(tokenize, line).find((item) => item.surface === '一ヶ月')
+    expect(token?.reading).toBe('いっかげつ')
+    expect(token?.reading).not.toBe('いちかげつ')
+    expect(token?.segments.map((segment) => segment.ruby).filter(Boolean)).toEqual(['いっ', 'げつ'])
+    const hem = analyzeLine(tokenize, '風が、コートの裾を鳴らす。')
+    expect(hem.find((item) => item.surface === '裾')?.reading).toBe('すそ')
+    expect(hem.find((item) => item.lemma === '鳴らす')?.reading).toBe('ならす')
+    expect(analyzeLine(tokenize, '終電、来ちゃう。').find((item) => item.surface === '終電')?.reading).toBe('しゅうでん')
+    const bare = analyzeLine(tokenize, 'ヶ月。').find((item) => item.surface === 'ヶ月')
+    expect(bare?.reading).toBe('かげつ')
+    expect(bare?.reading).not.toBe('いっかげつ')
+  })
+
   it('reads 背表紙 as せびょうし, and leaves 表紙 alone as ひょうし', () => {
     const line = '段ボールの背表紙を照らしている。'
     const spine = analyzeLine(tokenize, line).find((token) => token.surface === '背表紙')

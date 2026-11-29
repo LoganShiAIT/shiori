@@ -89,6 +89,42 @@ const MINUTE_COUNTER: Record<string, string> = {
   十: 'じゅっぷん',
 }
 
+const MONTH_COUNTER: Record<string, string> = {
+  一: 'いっかげつ',
+  二: 'にかげつ',
+  三: 'さんかげつ',
+  四: 'よんかげつ',
+  五: 'ごかげつ',
+  六: 'ろっかげつ',
+  七: 'ななかげつ',
+  八: 'はっかげつ',
+  九: 'きゅうかげつ',
+  十: 'じゅっかげつ',
+}
+
+/** 一+ヶ月 is one month, いっかげつ. ヶ月 alone stays かげつ. */
+function isMonthCount(token: AnalyzedToken, next: AnalyzedToken | undefined): boolean {
+  if (!next || next.surface !== 'ヶ月' || token.posDetail !== '数') return false
+  return Boolean(MONTH_COUNTER[token.surface])
+}
+
+function monthToken(token: AnalyzedToken): AnalyzedToken {
+  const surface = `${token.surface}ヶ月`
+  const reading = MONTH_COUNTER[token.surface] ?? 'かげつ'
+  return {
+    ...token,
+    surface,
+    lemma: surface,
+    reading,
+    pos: '名詞',
+    posDetail: '一般',
+    conjugatedType: '*',
+    conjugatedForm: '*',
+    segments: alignFurigana(surface, reading),
+    clickable: true,
+  }
+}
+
 /** 十+分 after あと is ten minutes. A single 十分 meaning 足够 stays じゅうぶん. */
 function isMinuteCount(token: AnalyzedToken, next: AnalyzedToken | undefined): boolean {
   if (!next || next.surface !== '分' || token.posDetail !== '数') return false
@@ -172,6 +208,11 @@ export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
     }
     if (isPeoplePair(token, next, tokens[index + 2])) {
       out.push(withLexiconReading(peoplePair(token)))
+      index += 1
+      continue
+    }
+    if (isMonthCount(token, next)) {
+      out.push(withLexiconReading(monthToken(token)))
       index += 1
       continue
     }
