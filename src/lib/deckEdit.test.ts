@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createKnowledgeCard, draftWordCard } from './cards.ts'
 import {
   addDeckId,
+  savedDeckAction,
   canRemoveDeck,
   cardMovePrompt,
   createDeckRecord,
@@ -72,6 +73,9 @@ describe('decks', () => {
     expect(first.deckId).toBe('trip')
     expect(first.fsrs).not.toBe(card.fsrs)
     expect(moveCard(first, home.id).fsrs).toBe(first.fsrs)
+    expect(savedDeckAction(undefined, 'trip')).toBe('choose')
+    expect(savedDeckAction('trip', 'trip')).toBe('choose')
+    expect(savedDeckAction('trip', 'home')).toBe('move')
     const night = createDeckRecord('夜读', [home, created!], now, 'night')!
     expect(moveTargets(home.id, [home, created!, night]).map((deck) => deck.name)).toEqual(['旅行', '夜读'])
   })

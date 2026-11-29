@@ -18,6 +18,7 @@ export type ShioriPrefs = {
   furigana: FuriganaMode
   lastScriptId: string | null
   sitting: StoredSitting | null
+  chosenDeckId: string
 }
 
 type ShioriSchema = {
@@ -40,8 +41,19 @@ type ShioriSchema = {
   }
 }
 
+export function normalizeChosenDeckId(value: unknown): string {
+  return typeof value === 'string' && value.trim() ? value : DEFAULT_DECK_ID
+}
+
 export function defaultPrefs(): ShioriPrefs {
-  return { id: 'main', studyMode: DEFAULT_STUDY_MODE, furigana: DEFAULT_FURIGANA, lastScriptId: null, sitting: null }
+  return {
+    id: 'main',
+    studyMode: DEFAULT_STUDY_MODE,
+    furigana: DEFAULT_FURIGANA,
+    lastScriptId: null,
+    sitting: null,
+    chosenDeckId: DEFAULT_DECK_ID,
+  }
 }
 
 function normalizeSitting(value: unknown): StoredSitting | null {
@@ -94,7 +106,13 @@ export function memoryStore(seed = true): CardStore {
       cards.delete(id)
     },
     async savePrefs(next) {
-      prefs = { ...next, id: 'main', studyMode: normalizeStudyMode(next.studyMode), furigana: normalizeFurigana(next.furigana) }
+      prefs = {
+        ...next,
+        id: 'main',
+        studyMode: normalizeStudyMode(next.studyMode),
+        furigana: normalizeFurigana(next.furigana),
+        chosenDeckId: normalizeChosenDeckId(next.chosenDeckId),
+      }
     },
     async saveScript(script) {
       scripts.set(script.id, script)
@@ -144,6 +162,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
               studyMode: normalizeStudyMode(stored.studyMode),
               furigana: normalizeFurigana(stored.furigana),
               sitting: normalizeSitting(stored.sitting),
+              chosenDeckId: normalizeChosenDeckId(stored.chosenDeckId),
             }
           : defaultPrefs()
         return { decks, cards, prefs, scripts }
@@ -166,6 +185,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
           id: 'main',
           studyMode: normalizeStudyMode(prefs.studyMode),
           furigana: normalizeFurigana(prefs.furigana),
+          chosenDeckId: normalizeChosenDeckId(prefs.chosenDeckId),
         })
       },
       async saveScript(script) {

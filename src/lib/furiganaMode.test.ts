@@ -22,4 +22,14 @@ describe('furigana preference', () => {
     await store.savePrefs({ ...defaultPrefs(), furigana: 'new' })
     expect((await store.load()).prefs.furigana).toBe('new')
   })
+
+  it('restores the last chosen deck with the other preferences', async () => {
+    const store = memoryStore()
+    expect((await store.load()).prefs.chosenDeckId).toBe('shiori')
+    await store.savePrefs({ ...defaultPrefs(), chosenDeckId: 'trip', furigana: 'off', studyMode: 'gloss' })
+    const prefs = (await store.load()).prefs
+    expect(prefs.chosenDeckId).toBe('trip')
+    expect(prefs.furigana).toBe('off')
+    expect(prefs.studyMode).toBe('gloss')
+  })
 })

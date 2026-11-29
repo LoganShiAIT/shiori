@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addDeckId } from '../lib/deckEdit.ts'
+import { addDeckId, cardMovePrompt, savedDeckAction } from '../lib/deckEdit.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import {
   draftSentenceCard,
@@ -69,6 +69,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [selected, setSelected] = useState<{ line: number; token: number } | null>(null)
   const [jump, setJump] = useState<{ line: number; lemma: string; scriptId: string } | null>(null)
   const [deckId, setDeckId] = useState(library.chosenDeckId)
+  const [moveDeckId, setMoveDeckId] = useState<string | null>(null)
   const restoredScript = useRef(false)
   const [explainText, setExplainText] = useState('')
   const [explainLabel, setExplainLabel] = useState<'本地讲解' | '模型讲解'>('本地讲解')
@@ -206,6 +207,11 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }, [selected, activeToken, activeLine, localExplanation])
 
   const activeDeckId = addDeckId(deckId, library.decks)
+
+  useEffect(() => {
+    if (!library.ready) return
+    setDeckId(library.chosenDeckId)
+  }, [library.ready, library.chosenDeckId])
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -396,9 +402,21 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
   function chooseDeck(next: string) {
     const id = addDeckId(next, library.decks)
+    if (savedDeckAction(savedCard?.deckId, id) === 'move') {
+      setMoveDeckId(id)
+      return
+    }
+    setMoveDeckId(null)
     setDeckId(id)
     library.setChosenDeckId(id)
-    if (savedCard && savedCard.deckId !== id) library.moveCard(savedCard.id, id)
+  }
+
+  function confirmDeckMove() {
+    if (!savedCard || !moveDeckId) return
+    library.moveCard(savedCard.id, moveDeckId)
+    setDeckId(moveDeckId)
+    library.setChosenDeckId(moveDeckId)
+    setMoveDeckId(null)
   }
 
   function currentExample(): CardExample | null {
@@ -806,6 +824,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
                     ))}
                   </select>
                 </label>
+              )}
+              {savedCard && moveDeckId && (
+                <p className="note-line deck-confirm">
+                  {cardMovePrompt(savedCard.lemma, library.decks.find((item) => item.id === moveDeckId)?.name ?? '')}
+                  <button type="button" className="text-btn" onClick={confirmDeckMove}>
+                    移到
+                  </button>
+                  <button type="button" className="text-btn" onClick={() => setMoveDeckId(null)}>
+                    取消
+                  </button>
+                </p>
               )}
             </>
           ) : (

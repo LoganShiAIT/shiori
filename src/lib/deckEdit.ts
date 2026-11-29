@@ -34,6 +34,12 @@ export function showDeckEmptyLine(pageCardCount: number, deckCardCount: number):
   return pageCardCount > 0 && deckCardCount === 0
 }
 
+/** A saved card in another deck must be moved. A new card only chooses a destination. */
+export function savedDeckAction(cardDeckId: string | undefined, nextId: string): 'choose' | 'move' {
+  if (cardDeckId && cardDeckId !== nextId) return 'move'
+  return 'choose'
+}
+
 /** A new card enters the deck the learner named, not always the first one. */
 export function addDeckId(chosen: string, decks: { id: string }[]): string {
   if (decks.some((deck) => deck.id === chosen)) return chosen

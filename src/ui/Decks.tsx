@@ -67,6 +67,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
           furigana: library.furigana,
           lastScriptId: library.lastScriptId,
           sitting: library.sitting,
+          chosenDeckId: library.chosenDeckId,
         },
       },
       new Date(),

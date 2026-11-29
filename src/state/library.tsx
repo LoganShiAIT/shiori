@@ -98,6 +98,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setStudyModeState(data.prefs.studyMode)
           setFuriganaState(data.prefs.furigana)
           setLastScriptIdState(data.prefs.lastScriptId)
+          setChosenDeckIdState(data.prefs.chosenDeckId)
           setSittingState(data.prefs.sitting)
           setScripts(data.scripts)
           setPersistent(stored)
@@ -305,6 +306,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const setChosenDeckId = useCallback((id: string) => {
     setChosenDeckIdState(id)
+    const next = { ...prefsRef.current, chosenDeckId: id }
+    prefsRef.current = next
+    void storeRef.current?.savePrefs(next)
   }, [])
 
   const setLastScriptId = useCallback((id: string | null) => {
