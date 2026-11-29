@@ -158,6 +158,12 @@ export function selectExample(card: KnowledgeCard, index: number): KnowledgeCard
   }
 }
 
+/** Null when this is the last sentence: the card stays, and that sentence stays with it. */
+export function exampleRemovePrompt(count: number): string | null {
+  if (count <= 1) return null
+  return '这会移出这一句。'
+}
+
 export function removeExample(card: KnowledgeCard, index: number): KnowledgeCard {
   const examples = listedExamples(card)
   if (examples.length <= 1 || index < 0 || index >= examples.length) return card

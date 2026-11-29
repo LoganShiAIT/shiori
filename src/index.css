@@ -972,6 +972,14 @@ button {
   text-underline-offset: 0.22em;
 }
 
+.example-row .text-btn:first-child {
+  min-width: 0;
+}
+
+.example-row .text-btn:last-child {
+  flex-shrink: 0;
+}
+
 .row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

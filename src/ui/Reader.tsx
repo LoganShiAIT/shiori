@@ -6,6 +6,7 @@ import {
   draftWordCard,
   exampleCountLabel,
   exampleLabel,
+  exampleRemovePrompt,
   listedExamples,
   reviewSentence,
   prefillNewWord,
@@ -65,6 +66,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [remoteKey, setRemoteKey] = useState('')
   const [editingCard, setEditingCard] = useState(false)
   const [pendingFields, setPendingFields] = useState<CardEdits | null>(null)
+  const [dropExample, setDropExample] = useState<number | null>(null)
   const places = useRef(new Map<string, ReaderPlace>())
 
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
@@ -550,7 +552,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 <div className="example-list">
                   <p className="example-count">{exampleCountLabel(listedExamples(savedCard).length)}</p>
                   {listedExamples(savedCard).map((item, index) => (
-                    <p key={item.sentence} className="example-row">
+                    <div key={item.sentence}>
+                    <p className="example-row">
                       <button
                         type="button"
                         className={item.sentence === savedCard.sentence ? 'text-btn is-current' : 'text-btn'}
@@ -558,10 +561,31 @@ export function Reader({ go }: { go: (to: string) => void }) {
                       >
                         {item.sentence}
                       </button>
-                      <button type="button" className="text-btn" onClick={() => library.removeExample(savedCard.id, index)}>
-                        移出
-                      </button>
+                      {dropExample !== index && (
+                        <button type="button" className="text-btn" onClick={() => setDropExample(index)}>
+                          移出此句
+                        </button>
+                      )}
                     </p>
+                    {dropExample === index && (
+                      <p className="note-line deck-confirm">
+                        {exampleRemovePrompt(listedExamples(savedCard).length)}
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => {
+                            library.removeExample(savedCard.id, index)
+                            setDropExample(null)
+                          }}
+                        >
+                          移出
+                        </button>
+                        <button type="button" className="text-btn" onClick={() => setDropExample(null)}>
+                          取消
+                        </button>
+                      </p>
+                    )}
+                    </div>
                   ))}
                 </div>
               )}

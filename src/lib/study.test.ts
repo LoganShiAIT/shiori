@@ -116,6 +116,8 @@ describe('soonestDue', () => {
 
   it('omits the countdown when nothing in the filter is coming due', () => {
     expect(emptyDueCopy(null)).toBe('这一叠先歇着。')
-    expect(emptyDueCopy('10分后')).toBe('下一张 10分后。')
+    expect(emptyDueCopy(null, false)).toBe('这一叠先歇着。')
+    expect(emptyDueCopy(null, true)).toBe('此稿先歇着。')
+    expect(emptyDueCopy('10分后', true)).toBe('下一张 10分后。')
   })
 })

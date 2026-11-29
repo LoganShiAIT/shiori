@@ -13,6 +13,7 @@ import {
   isSameCard,
   listedExamples,
   prefillNewWord,
+  exampleRemovePrompt,
   removeExample,
   reviewBackNote,
   nextExampleIndex,
@@ -222,13 +223,23 @@ describe('examples', () => {
     const only = removeExample(switched, 1)
     expect(only.sentence).toBe(sentence)
     expect(listedExamples(only)).toHaveLength(1)
+    expect(exampleRemovePrompt(listedExamples(only).length)).toBeNull()
     expect(removeExample(only, 0)).toBe(only)
+    expect(only.id).toBe(card.id)
+    expect(only.fsrs).toBe(card.fsrs)
+    expect(exampleRemovePrompt(listedExamples(added).length)).toBe('这会移出这一句。')
     const step = nextExampleIndex(added)
     expect(step).toBe(0)
     const shown = selectExample(added, step)
     expect(reviewSentence(shown)).toBe(sentence)
     expect(shown.fsrs).toBe(added.fsrs)
     expect(nextExampleIndex(only)).toBe(-1)
+  })
+
+  it('asks before dropping one sentence and refuses the last one', () => {
+    expect(exampleRemovePrompt(2)).toBe('这会移出这一句。')
+    expect(exampleRemovePrompt(1)).toBeNull()
+    expect(exampleRemovePrompt(0)).toBeNull()
   })
 })
 

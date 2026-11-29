@@ -89,7 +89,8 @@ export function soonestDue(dues: string[], now: Date): string | null {
   return `${formatInterval(now, next)}后`
 }
 
-/** Empty due-queue line. A countdown is omitted when this filter has nothing coming due. */
-export function emptyDueCopy(countdown: string | null): string {
-  return countdown ? `下一张 ${countdown}。` : '这一叠先歇着。'
+/** Empty due-queue line. A single manuscript says 此稿; the whole deck says 这一叠. */
+export function emptyDueCopy(countdown: string | null, manuscript = false): string {
+  if (countdown) return `下一张 ${countdown}。`
+  return manuscript ? '此稿先歇着。' : '这一叠先歇着。'
 }

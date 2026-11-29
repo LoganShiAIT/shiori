@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { listedExamples, nextExampleIndex, reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
+import { exampleRemovePrompt, listedExamples, nextExampleIndex, reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
 import { clozeSpan } from '../lib/cloze.ts'
 import {
   applyUndo,
@@ -11,6 +11,7 @@ import {
   returnToScriptHref,
   reviewCountdown,
   sameSitting,
+  undoInView,
   type ScriptRef,
   type StoredSitting,
   type UndoEntry,
@@ -112,7 +113,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     setTally(emptyTally())
     setFocusId(null)
     const stored = sittingRef.current
-    if (sameSitting(stored, scope, deckId, filterKey)) {
+    if (sameSitting(stored, deckId)) {
       const live = liveUndoStack(cardsRef.current, stored?.entries ?? [])
       setUndoStack(live)
       if (stored && live.length !== stored.entries.length) {
@@ -141,7 +142,8 @@ export function Review({ go }: { go: (to: string) => void }) {
     function onKey(event: KeyboardEvent) {
       const tag = (event.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (event.key === 'Backspace' && canUndo(library.cards, undoStack[undoStack.length - 1])) {
+      const lastUndo = undoStack[undoStack.length - 1]
+      if (event.key === 'Backspace' && canUndo(library.cards, lastUndo) && undoInView(lastUndo, pool)) {
         event.preventDefault()
         undoLast()
         return
@@ -253,7 +255,8 @@ export function Review({ go }: { go: (to: string) => void }) {
     return <p className="loading">正在打开书签</p>
   }
 
-  const undoReady = canUndo(library.cards, undoStack[undoStack.length - 1])
+  const lastUndo = undoStack[undoStack.length - 1]
+  const undoReady = canUndo(library.cards, lastUndo) && undoInView(lastUndo, pool)
   const endActions = sessionEndActions(undoReady)
 
   return (
@@ -348,7 +351,7 @@ export function Review({ go }: { go: (to: string) => void }) {
         <div className="empty-stage">
           <p className="kicker">到期</p>
           <h1 className="empty-title">没有要看的卡片</h1>
-          <p className="empty-copy">{emptyDueCopy(nextDue)}</p>
+          <p className="empty-copy">{emptyDueCopy(nextDue, Boolean(source))}</p>
           {undoReady ? (
             <div className="session-actions">
               <button type="button" className="text-btn" onClick={openAll}>
@@ -413,6 +416,7 @@ export function Review({ go }: { go: (to: string) => void }) {
                 : undefined
             }
             onSuspend={() => library.setSuspended(current.id, !current.suspended)}
+            onRemoveExample={(index) => library.removeExample(current.id, index)}
           />
           {revealed && (
             <div className="grades">
@@ -462,6 +466,7 @@ function CardFace({
   onReturn,
   onNextExample,
   onSuspend,
+  onRemoveExample,
   scripts,
 }: {
   card: KnowledgeCard
@@ -473,6 +478,7 @@ function CardFace({
   onReturn?: () => void
   onNextExample?: () => void
   onSuspend?: () => void
+  onRemoveExample?: (index: number) => void
   scripts: ScriptRef[]
 }) {
   const plan = facePlan(mode, revealed)
@@ -489,6 +495,13 @@ function CardFace({
   )
   const sourceJump = readerJumpFor(card, scripts)
   const returnHref = returnToScriptHref(card, scripts)
+  const examples = listedExamples(card)
+  const dropIndex = examples.findIndex((item) => item.sentence === sentence)
+  const dropPrompt = exampleRemovePrompt(examples.length)
+  const [confirmDrop, setConfirmDrop] = useState(false)
+  useEffect(() => {
+    setConfirmDrop(false)
+  }, [card.id, sentence])
   const sentenceNode =
     revealed && tokens.length > 0 ? (
       <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
@@ -540,9 +553,14 @@ function CardFace({
               查看原句
             </button>
           )}
-          {revealed && onNextExample && listedExamples(card).length > 1 && (
+          {revealed && onNextExample && examples.length > 1 && (
             <button type="button" className="text-btn card-source" onClick={onNextExample}>
               另一例
+            </button>
+          )}
+          {revealed && dropPrompt && dropIndex >= 0 && onRemoveExample && !confirmDrop && (
+            <button type="button" className="text-btn card-source" onClick={() => setConfirmDrop(true)}>
+              移出此句
             </button>
           )}
           {revealed && onSuspend && (
@@ -557,6 +575,17 @@ function CardFace({
           )}
         </div>
       ) : null}
+      {revealed && confirmDrop && dropPrompt && onRemoveExample && dropIndex >= 0 && (
+        <div className="session-actions">
+          <span className="note-line deck-confirm">{dropPrompt}</span>
+          <button type="button" className="text-btn" onClick={() => onRemoveExample(dropIndex)}>
+            移出
+          </button>
+          <button type="button" className="text-btn" onClick={() => setConfirmDrop(false)}>
+            取消
+          </button>
+        </div>
+      )}
     </article>
   )
 }

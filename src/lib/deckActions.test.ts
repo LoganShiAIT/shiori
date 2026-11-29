@@ -25,6 +25,7 @@ import {
   reviewHref,
   sourceTitles,
   sameSitting,
+  undoInView,
   savedLemmas,
 } from './deckActions.ts'
 import { defaultPrefs, memoryStore } from './db.ts'
@@ -325,9 +326,30 @@ describe('applyUndo', () => {
     const store = memoryStore()
     await store.savePrefs({ ...defaultPrefs(), sitting })
     const loaded = await store.load()
-    expect(sameSitting(loaded.prefs.sitting, 'due', 'shiori', '')).toBe(true)
-    expect(sameSitting(loaded.prefs.sitting, 'due', 'other', '')).toBe(false)
+    expect(sameSitting(loaded.prefs.sitting, 'shiori')).toBe(true)
+    expect(sameSitting(loaded.prefs.sitting, 'other')).toBe(false)
     expect(liveUndoStack([after], loaded.prefs.sitting?.entries ?? [])).toHaveLength(1)
     expect(canUndo([after], loaded.prefs.sitting?.entries[0])).toBe(true)
+  })
+
+  it('keeps a grade undoable after the manuscript or scope changes, until the deck changes', () => {
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    const before = wordCard('職員', '職員室に戻ったよ。')
+    const letter = wordCard('手紙', '朝の駅で手紙を書いた。')
+    const sitting = {
+      id: 'sit-2',
+      scope: 'due' as const,
+      deckId: 'shiori',
+      filterKey: '',
+      entries: [{ before, grade: 'good' as const }],
+    }
+    expect(sameSitting(sitting, 'shiori')).toBe(true)
+    expect(sameSitting({ ...sitting, scope: 'all', filterKey: before.id }, 'shiori')).toBe(true)
+    expect(sameSitting(sitting, 'other')).toBe(false)
+    const entry = sitting.entries[0]
+    expect(undoInView(entry, [before, letter])).toBe(true)
+    expect(undoInView(entry, [before])).toBe(true)
+    expect(undoInView(entry, [letter])).toBe(false)
+    expect(canUndo([applyGrade(before, 'good', now), letter], entry)).toBe(true)
   })
 })

@@ -264,13 +264,14 @@ export type StoredSitting = {
   entries: UndoEntry[]
 }
 
-export function sameSitting(
-  sitting: StoredSitting | null | undefined,
-  scope: 'due' | 'all',
-  deckId: string,
-  filterKey: string,
-): boolean {
-  return Boolean(sitting && sitting.scope === scope && sitting.deckId === deckId && (sitting.filterKey ?? '') === filterKey)
+/** A sitting lasts for one deck. Manuscript, 到期 / 全部, and the deck label do not clear it. */
+export function sameSitting(sitting: StoredSitting | null | undefined, deckId: string): boolean {
+  return Boolean(sitting && sitting.deckId === deckId)
+}
+
+export function undoInView(entry: UndoEntry | undefined, visible: { id: string }[]): boolean {
+  if (!entry?.before?.id) return false
+  return visible.some((card) => card.id === entry.before.id)
 }
 
 export function canUndo(cards: KnowledgeCard[], entry: UndoEntry | undefined): boolean {
