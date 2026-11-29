@@ -14,6 +14,7 @@ import {
   type CardExample,
   type KnowledgeCard,
 } from '../lib/cards.ts'
+import { mergeAnkiRows, type AnkiRow } from '../lib/anki.ts'
 import { mergeBackup, type ShioriBackup } from '../lib/backup.ts'
 import { createDeckRecord, moveCard, removeDeck, renameDeck } from '../lib/deckEdit.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
@@ -45,6 +46,7 @@ type LibraryApi = {
   moveCard: (id: string, deckId: string) => void
   setSuspended: (id: string, suspended: boolean) => void
   importBackup: (backup: ShioriBackup) => Promise<void>
+  importTsv: (deckId: string, rows: AnkiRow[]) => number
   setSitting: (sitting: StoredSitting | null) => void
   setFurigana: (mode: FuriganaMode) => void
   addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
@@ -155,6 +157,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     if (next === current) return
     setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
     void storeRef.current?.saveCard(next)
+  }, [])
+
+  const importTsvRows = useCallback((deckId: string, rows: AnkiRow[]) => {
+    const mine = cardsRef.current.filter((card) => card.deckId === deckId)
+    const merged = mergeAnkiRows(mine, rows, deckId, new Date())
+    const next = [...cardsRef.current.filter((card) => card.deckId !== deckId), ...merged.cards]
+    setCards(next)
+    cardsRef.current = next
+    for (const card of merged.cards) void storeRef.current?.saveCard(card)
+    return merged.read
   }, [])
 
   const applySnapshot = useCallback(async (backup: ShioriBackup) => {
@@ -305,6 +317,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       moveCard: moveCardTo,
       setSuspended,
       importBackup: applySnapshot,
+      importTsv: importTsvRows,
       setSitting,
       setFurigana,
       addCard,
@@ -336,6 +349,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       moveCardTo,
       setSuspended,
       applySnapshot,
+      importTsvRows,
       setSitting,
       setFurigana,
       addCard,

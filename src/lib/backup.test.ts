@@ -35,9 +35,19 @@ describe('backup', () => {
     const file = exportBackup(
       {
         decks: [deck],
-        cards: [card('手紙', deck.id, 2, '站台上的信')],
-        scripts: [],
-        prefs: defaultPrefs(),
+        cards: [{ ...card('手紙', deck.id, 2, '站台上的信'), suspended: true }],
+        scripts: [
+          {
+            id: 'paste-9',
+            title: '粘贴文本',
+            titleZh: '粘贴文本',
+            blurb: '',
+            lines: [{ type: 'prose', text: '朝の駅。' }],
+            sourceText: '朝の駅。',
+            createdAt: now.toISOString(),
+          },
+        ],
+        prefs: { ...defaultPrefs(), furigana: 'off' },
       },
       now,
     )
@@ -46,8 +56,13 @@ describe('backup', () => {
     expect(file.cards[0]?.fsrs.reps).toBe(2)
     expect(file.cards[0]?.note).toBe('站台上的信')
     expect(file.cards[0]?.examples?.[0]?.sentence).toContain('手紙')
-    expect(file.prefs.furigana).toBe('all')
-    expect(file.scripts).toEqual([])
+    expect(file.cards[0]?.suspended).toBe(true)
+    expect(file.prefs.furigana).toBe('off')
+    expect(file.scripts[0]?.sourceText).toBe('朝の駅。')
+    const round = JSON.parse(JSON.stringify(file)) as typeof file
+    expect(round.cards[0]?.suspended).toBe(true)
+    expect(round.prefs.furigana).toBe('off')
+    expect(round.scripts[0]?.lines[0]?.text).toBe('朝の駅。')
   })
 
   it('adds what is missing and does not downgrade a schedule or a newer note', () => {

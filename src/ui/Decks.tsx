@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { toAnkiTsv, downloadText } from '../lib/anki.ts'
+import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
@@ -19,6 +19,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [rename, setRename] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+  const tsvRef = useRef<HTMLInputElement>(null)
+  const tsvDeckId = useRef<string>('')
   const [now] = useState(() => new Date())
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -79,7 +81,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         return
       }
       await library.importBackup(parsed.backup)
-      setNotice(null)
+      setNotice(BACKUP_SUCCESS)
     } catch {
       setNotice('没有读到备份。')
     }
@@ -95,9 +97,29 @@ export function Decks({ go }: { go: (to: string) => void }) {
         note: card.note,
         source: manuscriptTitle(card, library.scripts),
         deck: deck.name,
+        suspended: card.suspended,
       }))
     if (rows.length === 0) return
     downloadText(`shiori-${deck.name}.txt`, toAnkiTsv(rows))
+  }
+
+  async function readTsv(file: File | undefined) {
+    const deckId = tsvDeckId.current
+    if (!file || !deckId) {
+      setNotice('没有读到卡片。')
+      return
+    }
+    try {
+      const parsed = parseAnkiTsv(await file.text())
+      if (!parsed.ok) {
+        setNotice(parsed.message)
+        return
+      }
+      const read = library.importTsv(deckId, parsed.rows)
+      setNotice(TSV_SUCCESS(read))
+    } catch {
+      setNotice('没有读到卡片。')
+    }
   }
 
   if (!library.ready) return <p className="loading">正在打开书签</p>
@@ -126,6 +148,17 @@ export function Decks({ go }: { go: (to: string) => void }) {
               const file = event.target.files?.[0]
               event.target.value = ''
               void readBackup(file)
+            }}
+          />
+          <input
+            ref={tsvRef}
+            className="file-input"
+            type="file"
+            accept=".txt,.tsv,text/tab-separated-values,text/plain"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              void readTsv(file)
             }}
           />
         </div>
@@ -219,6 +252,16 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 )}
                 <button type="button" className="text-btn" onClick={() => exportDeck(deck)}>
                   导出
+                </button>
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    tsvDeckId.current = deck.id
+                    tsvRef.current?.click()
+                  }}
+                >
+                  读入 TSV
                 </button>
                 {canRemoveDeck(library.decks.length) && (
                   <button
