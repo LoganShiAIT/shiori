@@ -924,6 +924,10 @@ button {
   white-space: nowrap;
 }
 
+.speak-line {
+  text-align: center;
+}
+
 .card-source,
 .card-actions .reveal {
   margin-top: 0;

@@ -24,6 +24,7 @@ import {
   emptyDueCopy,
   emptyTally,
   facePlan,
+  reviewSpeechControls,
   reviewPhase,
   sessionEndActions,
   STUDY_MODE_LABEL,
@@ -31,6 +32,7 @@ import {
   type SessionTally,
   type StudyMode,
 } from '../lib/study.ts'
+import { browserSpeech, reviewSpeechChange, stopSpeech } from '../lib/speech.ts'
 import { analyzeLine, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
 import { RubyLine } from './Ruby.tsx'
@@ -134,6 +136,15 @@ export function Review({ go }: { go: (to: string) => void }) {
   const queue = sortCards(scope === 'due' ? pool.filter((card) => isSchedulableDue(card, now)) : pool)
   const focused = focusId ? pool.find((card) => card.id === focusId) : undefined
   const current = focused ?? (scope === 'due' ? queue[0] : queue[index])
+  const speechContext = useRef<{ cardId: string; mode: StudyMode } | null>(null)
+
+  useEffect(() => {
+    const next = { cardId: current?.id ?? '', mode: studyMode }
+    if (reviewSpeechChange(speechContext.current, next)) stopSpeech(browserSpeech())
+    speechContext.current = next
+  }, [current?.id, studyMode])
+
+  useEffect(() => () => stopSpeech(browserSpeech()), [])
 
   useEffect(() => {
     if (library.ready) setStudyMode(library.studyMode)
@@ -499,6 +510,7 @@ function CardFace({
   const examples = listedExamples(card)
   const dropIndex = examples.findIndex((item) => item.sentence === sentence)
   const dropPrompt = exampleRemovePrompt(examples.length)
+  const speech = reviewSpeechControls(mode, revealed)
   const [confirmDrop, setConfirmDrop] = useState(false)
   useEffect(() => {
     setConfirmDrop(false)
@@ -518,7 +530,7 @@ function CardFace({
           <h1 className="card-lemma jp" lang="ja">
             {card.lemma}
           </h1>
-          <SpeakButton text={card.lemma} label="朗读" />
+          {speech.word && <SpeakButton text={card.lemma} label="朗读" />}
         </div>
       )}
       {plan.reading && (
@@ -531,7 +543,6 @@ function CardFace({
       {plan.cloze && (
         <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
           {card.kind === 'sentence' ? sentence : cloze || sentence}
-          {sentence.trim() && <SpeakButton text={sentence} label="读这句" />}
         </div>
       )}
       {plan.lemma && card.kind === 'sentence' && !plan.cloze && !plan.sentence && (
@@ -542,7 +553,11 @@ function CardFace({
       {plan.sentence && (
         <div className="card-sentence jp" lang="ja">
           {sentenceNode}
-          {sentence.trim() && <SpeakButton text={sentence} label="读这句" />}
+        </div>
+      )}
+      {speech.sentence && sentence.trim() && (
+        <div className="speak-line">
+          <SpeakButton text={sentence} label="读这句" />
         </div>
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}

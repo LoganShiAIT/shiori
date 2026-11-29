@@ -4,6 +4,7 @@ import type { AnalyzedToken } from './tokens.ts'
 import {
   DEFAULT_STUDY_MODE,
   facePlan,
+  reviewSpeechControls,
   reviewPhase,
   sessionEndActions,
   emptyDueCopy,
@@ -52,6 +53,15 @@ describe('study modes', () => {
   it('shows the reading on a 释义 front and keeps the meaning on the back', () => {
     expect(facePlan('gloss', false)).toMatchObject({ lemma: true, reading: true, meaning: false, cloze: false })
     expect(facePlan('gloss', true).meaning).toBe(true)
+  })
+
+  it('keeps speech off the 认读 front and allows it once the word is visible', () => {
+    expect(reviewSpeechControls('read', false)).toEqual({ word: false, sentence: false })
+    expect(reviewSpeechControls('gloss', false)).toEqual({ word: true, sentence: false })
+    expect(reviewSpeechControls('context', false)).toEqual({ word: false, sentence: false })
+    expect(reviewSpeechControls('read', true)).toEqual({ word: true, sentence: true })
+    expect(reviewSpeechControls('gloss', true)).toEqual({ word: true, sentence: true })
+    expect(reviewSpeechControls('context', true)).toEqual({ word: true, sentence: true })
   })
 
   it('shows only the blanked sentence on a 语境 front', () => {

@@ -43,6 +43,16 @@ export function facePlan(mode: StudyMode, revealed: boolean): FacePlan {
   return { ...hidden, cloze: true }
 }
 
+/** 认读正面不朗读。词已经露出来时才读词；整句只在背面。 */
+export function reviewSpeechControls(mode: StudyMode, revealed: boolean): { word: boolean; sentence: boolean } {
+  if (!revealed && mode === 'read') return { word: false, sentence: false }
+  const plan = facePlan(mode, revealed)
+  return {
+    word: plan.lemma,
+    sentence: plan.sentence,
+  }
+}
+
 export type ReviewPhase = 'no-cards' | 'none-due' | 'card' | 'complete'
 
 export function reviewPhase(input: {

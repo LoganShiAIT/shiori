@@ -3,8 +3,10 @@ import {
   SPEECH_LANG,
   canSpeak,
   closingMarkGroups,
+  reviewSpeechChange,
   speechRequest,
   speakText,
+  stopSpeech,
   type SpeechSink,
   type SpeechUtterance,
 } from './speech.ts'
@@ -44,6 +46,28 @@ describe('speech', () => {
     const sentence = stub()
     expect(speakText(sentence.sink, '空を見る。')).toBe(true)
     expect(sentence.spoken[0]).toEqual({ text: '空を見る。', lang: 'ja-JP' })
+  })
+
+  it('cancels the previous utterance when a new one starts, and when the card, mode, or page is left', () => {
+    const events: string[] = []
+    const sink: SpeechSink = {
+      cancel: () => {
+        events.push('cancel')
+      },
+      speak: (utterance) => {
+        events.push(utterance.text)
+      },
+    }
+    expect(speakText(sink, '空')).toBe(true)
+    expect(speakText(sink, '空を見る。')).toBe(true)
+    expect(events).toEqual(['cancel', '空', 'cancel', '空を見る。'])
+    expect(reviewSpeechChange(null, { cardId: 'a', mode: 'read' })).toBeNull()
+    expect(reviewSpeechChange({ cardId: 'a', mode: 'read' }, { cardId: 'b', mode: 'read' })).toBe('card')
+    expect(reviewSpeechChange({ cardId: 'a', mode: 'read' }, { cardId: 'a', mode: 'gloss' })).toBe('mode')
+    expect(reviewSpeechChange({ cardId: 'a', mode: 'read' }, { cardId: 'a', mode: 'read' })).toBeNull()
+    stopSpeech(sink)
+    expect(events.at(-1)).toBe('cancel')
+    expect(() => stopSpeech(null)).not.toThrow()
   })
 
   it('stays quiet when speech is unavailable or there is nothing to read', () => {

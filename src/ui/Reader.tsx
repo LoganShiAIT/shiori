@@ -35,6 +35,7 @@ import {
 } from '../lib/paste.ts'
 import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
+import { browserSpeech, stopSpeech } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -79,6 +80,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
     return lines.map((line) => analyzeLine((text) => tokenizer.tokenize(text), lineText(line)))
   }, [tokenizer, lines])
+
+  useEffect(() => () => stopSpeech(browserSpeech()), [])
 
   useEffect(() => {
     if (!jump || jump.scriptId !== source || !tokenizer) return
