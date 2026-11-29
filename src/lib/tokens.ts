@@ -113,6 +113,28 @@ function minuteToken(token: AnalyzedToken): AnalyzedToken {
   }
 }
 
+/** 背表紙 is せびょうし. 表紙 alone stays ひょうし. */
+function isBookSpine(token: AnalyzedToken, next: AnalyzedToken | undefined): boolean {
+  return token.surface === '背' && next?.surface === '表紙'
+}
+
+function bookSpine(token: AnalyzedToken): AnalyzedToken {
+  const entry = lookupLex('背表紙', 'せびょうし', '名詞', '一般')
+  const reading = entry?.reading || 'せびょうし'
+  return {
+    ...token,
+    surface: '背表紙',
+    lemma: '背表紙',
+    reading,
+    pos: '名詞',
+    posDetail: '一般',
+    conjugatedType: '*',
+    conjugatedForm: '*',
+    segments: alignFurigana('背表紙', reading),
+    clickable: true,
+  }
+}
+
 /** 二人は counts people (ふたり). 二人前 stays ににん, and 二階 stays にかい. */
 function isPeoplePair(token: AnalyzedToken, next: AnalyzedToken | undefined, after: AnalyzedToken | undefined): boolean {
   if (token.surface !== '二' || next?.surface !== '人') return false
@@ -143,6 +165,11 @@ export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
     const token = tokens[index]
     if (!token) continue
     const next = tokens[index + 1]
+    if (isBookSpine(token, next)) {
+      out.push(withLexiconReading(bookSpine(token)))
+      index += 1
+      continue
+    }
     if (isPeoplePair(token, next, tokens[index + 2])) {
       out.push(withLexiconReading(peoplePair(token)))
       index += 1

@@ -29,6 +29,19 @@ function glossAt(text: string, surface: string): { reading: string; gloss: strin
 }
 
 describe('sample lexicon', () => {
+  it('reads 背表紙 as せびょうし, and leaves 表紙 alone as ひょうし', () => {
+    const line = '段ボールの背表紙を照らしている。'
+    const spine = analyzeLine(tokenize, line).find((token) => token.surface === '背表紙')
+    expect(spine?.reading).toBe('せびょうし')
+    expect(spine?.segments.map((segment) => segment.ruby).filter(Boolean)).toEqual(['せびょうし'])
+    const cover = analyzeLine(tokenize, '本の表紙。').find((token) => token.surface === '表紙')
+    expect(cover?.reading).toBe('ひょうし')
+    const shop = analyzeLine(tokenize, '古本屋の二階。')
+    expect(shop.find((token) => token.surface === '古本屋')?.reading).toBe('ふるほんや')
+    expect(shop.find((token) => token.surface === '二')?.reading).toBe('に')
+    expect(shop.find((token) => token.surface === '階')?.reading).toBe('かい')
+  })
+
   it('gives each bundled manuscript a Chinese gloss and a reading', () => {
     expect(glossAt('もう職員室に戻ったよ。', '職員')).toEqual({ reading: 'しょくいん', gloss: '职员' })
     expect(glossAt('絵の具の匂いがまだ残っている。', '絵の具')).toEqual({ reading: 'えのぐ', gloss: '颜料' })
