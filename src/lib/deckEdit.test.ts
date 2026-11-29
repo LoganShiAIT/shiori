@@ -36,6 +36,12 @@ describe('decks', () => {
     expect(moved.deckId).toBe('trip')
     expect(moved.fsrs).toBe(card.fsrs)
     expect(moved.lemma).toBe('手紙')
+    const cards = [{ deckId: home.id, lemma: '傘' }]
+    expect(cards.filter((card) => card.deckId === created?.id)).toEqual([])
+    const named = renameDeck([home, created!], home.id, '手边')
+    expect(named?.find((deck) => deck.id === home.id)?.name).toBe('手边')
+    expect(cards.filter((card) => card.deckId === home.id).map((card) => card.lemma)).toEqual(['傘'])
+    expect(cards.filter((card) => card.deckId === 'trip')).toEqual([])
   })
 
   it('will not open a review of an empty deck, and will not remove the last deck', () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
-import { cardsInView, deckRowFinding, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
+import { cardsInView, deckRowFinding, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
 import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
@@ -129,6 +129,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
 
   if (!library.ready) return <p className="loading">正在打开书签</p>
 
+  const miss = searchMissLabel(query, library.cards)
+
   return (
     <section className="deck-page">
       <header className="deck-intro">
@@ -192,8 +194,11 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
       )}
 
-      {library.cards.length > 0 && query.trim() && !library.cards.some((card) => matchesDeckQuery(card, query)) && (
-        <p className="note-line">没有找到。</p>
+      {miss && (
+        <div className="empty-stage left">
+          <p className="kicker">查找</p>
+          <p className="empty-lead">{miss}</p>
+        </div>
       )}
 
       {library.decks.map((deck) => {

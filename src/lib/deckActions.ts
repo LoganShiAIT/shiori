@@ -99,6 +99,16 @@ export function deckRowFinding(
   }
 }
 
+/** A non-empty 查找 that hits nothing. Null when the field is blank or something matches. */
+export function searchMissLabel(
+  query: string,
+  cards: { lemma: string; reading: string; meaning: string }[],
+): string | null {
+  if (!query.trim()) return null
+  if (cards.some((card) => matchesDeckQuery(card, query))) return null
+  return '没有找到。'
+}
+
 export function matchesDeckQuery(card: { lemma: string; reading: string; meaning: string }, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase()
   if (!needle) return true

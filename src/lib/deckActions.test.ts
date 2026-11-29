@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyGrade, createKnowledgeCard, draftWordCard, type KnowledgeCard } from './cards.ts'
+import { deckDueLabel, dueTodayCount, isSchedulableDue } from './interval.ts'
 import {
   applyUndo,
   dueHint,
@@ -17,6 +18,7 @@ import {
   liveUndoStack,
   deckRowFinding,
   matchesDeckQuery,
+  searchMissLabel,
   readerHref,
   readerJumpFor,
   returnToScriptHref,
@@ -183,6 +185,20 @@ describe('matchesDeckQuery', () => {
     expect(matchesDeckQuery(card, '先生')).toBe(false)
   })
 
+  it('keeps a suspended card in the list and out of the due count', () => {
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    const fsrs = { due: now.toISOString(), reps: 1 }
+    const card = { id: 'a', deckId: 'shiori', lemma: '傘', reading: 'かさ', meaning: '雨伞', suspended: false, fsrs }
+    const held = { ...card, suspended: true, fsrs }
+    expect(held.fsrs).toBe(card.fsrs)
+    expect(deckDueLabel(held, now)).toBe('已搁置')
+    expect(dueTodayCount([card], now)).toBe(1)
+    expect(dueTodayCount([held], now)).toBe(0)
+    expect(isSchedulableDue(held, now)).toBe(false)
+    expect(cardsInView([held], 'shiori', '').map((item) => item.id)).toEqual(['a'])
+    expect(deckDueLabel({ ...held, suspended: false }, now)).toBe('今日到期')
+  })
+
   it('narrows the list by lemma, reading, or gloss', () => {
     const cards = [
       { id: 'a', deckId: 'shiori', lemma: '傘', reading: 'かさ', meaning: '雨伞' },
@@ -192,6 +208,9 @@ describe('matchesDeckQuery', () => {
     expect(cardsInView(cards, 'shiori', 'あめ').map((card) => card.id)).toEqual(['b'])
     expect(cardsInView(cards, 'shiori', '雨伞').map((card) => card.id)).toEqual(['a'])
     expect(cardsInView(cards, 'shiori', '')).toHaveLength(2)
+    expect(searchMissLabel('', cards)).toBeNull()
+    expect(searchMissLabel('雨伞', cards)).toBeNull()
+    expect(searchMissLabel('没有这个词', cards)).toBe('没有找到。')
   })
 })
 
