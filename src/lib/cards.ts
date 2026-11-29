@@ -19,6 +19,8 @@ export type KnowledgeCard = {
   sentenceReading: string
   speaker: string
   scriptTitle: string
+  scriptId?: string
+  lineIndex?: number
   explanation: string
   mode: StudyMode
   createdAt: string
@@ -58,6 +60,8 @@ export function draftWordCard(input: {
   sentence: string
   speaker?: string
   scriptTitle?: string
+  scriptId?: string
+  lineIndex?: number
   deckId: string
 }): CardDraft {
   const token = input.tokens[input.index]
@@ -76,6 +80,8 @@ export function draftWordCard(input: {
     sentenceReading: sentenceReading(input.tokens),
     speaker: input.speaker ?? '',
     scriptTitle: input.scriptTitle ?? '',
+    scriptId: input.scriptId,
+    lineIndex: input.lineIndex,
     explanation: explainLocally(input.tokens, input.index),
   }
 }
@@ -85,6 +91,8 @@ export function draftSentenceCard(input: {
   sentence: string
   speaker?: string
   scriptTitle?: string
+  scriptId?: string
+  lineIndex?: number
   deckId: string
 }): CardDraft {
   const reading = sentenceReading(input.tokens)
@@ -99,6 +107,8 @@ export function draftSentenceCard(input: {
     sentenceReading: reading,
     speaker: input.speaker ?? '',
     scriptTitle: input.scriptTitle ?? '',
+    scriptId: input.scriptId,
+    lineIndex: input.lineIndex,
     explanation: '整句卡片。正面先不给读音，翻开后再看假名和词义摘录。',
   }
 }

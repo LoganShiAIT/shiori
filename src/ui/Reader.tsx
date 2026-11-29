@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
-import { planBatch, savedLemmas } from '../lib/deckActions.ts'
+import { deckWord, dueHint, glossPrimaryLabel, planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { parseScript, type ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
@@ -28,6 +28,7 @@ export function Reader() {
   const [notice, setNotice] = useState<string | null>(null)
   const [batchNote, setBatchNote] = useState<string | null>(null)
   const [selected, setSelected] = useState<{ line: number; token: number } | null>(null)
+  const [jump, setJump] = useState<{ line: number; lemma: string; scriptId: string } | null>(null)
   const [deckId, setDeckId] = useState(DEFAULT_DECK_ID)
   const restoredScript = useRef(false)
   const [explainText, setExplainText] = useState('')
@@ -42,6 +43,19 @@ export function Reader() {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
     return lines.map((line) => analyzeLine((text) => tokenizer.tokenize(text), lineText(line)))
   }, [tokenizer, lines])
+
+  useEffect(() => {
+    if (!jump || jump.scriptId !== source || !tokenizer) return
+    const tokens = analyzed[jump.line]
+    if (!tokens?.length) return
+    const tokenIndex = tokens.findIndex((token) => token.lemma === jump.lemma || token.surface === jump.lemma)
+    if (tokenIndex < 0) return
+    setSelected({ line: jump.line, token: tokenIndex })
+    setJump(null)
+    window.requestAnimationFrame(() => {
+      document.querySelector('.token.is-selected')?.scrollIntoView({ block: 'center' })
+    })
+  }, [jump, source, analyzed, tokenizer])
 
   const activeTokens = selected ? analyzed[selected.line] : undefined
   const activeToken = selected && activeTokens ? activeTokens[selected.token] : undefined
@@ -81,6 +95,16 @@ export function Reader() {
     : (library.decks[0]?.id ?? deckId)
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const scriptId = params.get('script')
+    const line = Number(params.get('line'))
+    const lemma = params.get('lemma')
+    if (scriptId && lemma && SAMPLES.some((item) => item.id === scriptId)) {
+      restoredScript.current = true
+      setSource(scriptId)
+      if (Number.isFinite(line)) setJump({ line, lemma, scriptId })
+      return
+    }
     if (!library.ready || restoredScript.current) return
     restoredScript.current = true
     if (library.lastScriptId && SAMPLES.some((item) => item.id === library.lastScriptId)) {
@@ -144,6 +168,8 @@ export function Reader() {
             sentence: activeLine.text,
             speaker,
             scriptTitle,
+            scriptId: sample?.id,
+            lineIndex: selected.line,
             deckId: activeDeckId,
           })
         : draftSentenceCard({
@@ -151,6 +177,8 @@ export function Reader() {
             sentence: activeLine.text,
             speaker,
             scriptTitle,
+            scriptId: sample?.id,
+            lineIndex: selected.line,
             deckId: activeDeckId,
           })
     await library.addCard(card)
@@ -186,13 +214,17 @@ export function Reader() {
           sentence: line.text,
           speaker: line.type === 'speech' ? line.speaker : '',
           scriptTitle: sample?.title ?? '粘贴的文本',
+          scriptId: sample?.id,
+          lineIndex: index,
         })),
         library.cards,
         activeDeckId,
       ),
     [lines, analyzed, library.cards, activeDeckId, sample?.title],
   )
-  const wordSaved = wordDraft ? library.cards.some((card) => isSameCard(card, wordDraft)) : false
+  const savedCard = activeToken ? deckWord(library.cards, activeDeckId, activeToken.lemma) : undefined
+  const wordSaved = Boolean(savedCard)
+  const savedDue = savedCard ? dueHint(savedCard.fsrs.due, new Date()) : null
   const sentenceSaved = sentenceDraft ? library.cards.some((card) => isSameCard(card, sentenceDraft)) : false
 
   return (
@@ -338,12 +370,13 @@ export function Reader() {
               <p className="explain-body">{shownText}</p>
               <div className="actions">
                 <button type="button" className="action is-ink" disabled={wordSaved} onClick={() => void save('word')}>
-                  {wordSaved ? '已加入' : '加入卡片'}
+                  {glossPrimaryLabel(wordSaved)}
                 </button>
                 <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
                   {sentenceSaved ? '此句已在' : '收入此句'}
                 </button>
               </div>
+              {savedDue && <p className="due-hint">{savedDue}</p>}
               <label className="deck-pick">
                 收入到
                 <select className="quiet-select" value={activeDeckId} onChange={(event) => setDeckId(event.target.value)}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toAnkiTsv, downloadText } from '../lib/anki.ts'
+import { dueTodayLabel } from '../lib/deckActions.ts'
 import { formatDue, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -57,8 +58,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
         <h1 className="deck-title">牌组</h1>
         <p className="deck-count">
           {library.decks.length} 叠 · {library.cards.length} 张
-          {dueCount > 0 ? ` · ${dueCount} 张到期` : ''}
         </p>
+        <p className="due-today">{dueTodayLabel(dueCount)}</p>
       </header>
 
       {library.cards.length === 0 && (

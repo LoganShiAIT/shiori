@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KnowledgeCard } from '../lib/cards.ts'
-import { applyUndo, type UndoEntry } from '../lib/deckActions.ts'
+import { applyUndo, dueTodayLabel, readerHref, readerJumpFor, type UndoEntry } from '../lib/deckActions.ts'
+import { SAMPLES } from '../data/samples.ts'
 import { formatInterval, isDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
@@ -181,13 +182,16 @@ export function Review({ go }: { go: (to: string) => void }) {
       {phase !== 'complete' && (
       <>
       <div className="review-head">
-        <p className="progress-count">
+        <div>
+          <p className="progress-count">
           {queue.length > 0 && (sessionTotal > 0 || pool.length > 0)
             ? scope === 'due'
               ? `${Math.min(seen + 1, Math.max(sessionTotal, queue.length))} / ${Math.max(sessionTotal, queue.length)}`
               : `${Math.min(index + 1, queue.length)} / ${queue.length}`
             : ''}
-        </p>
+          </p>
+          <p className="due-today">{dueTodayLabel(library.cards.filter((card) => isDue(card.fsrs.due, now)).length)}</p>
+        </div>
         <div className="scope">
           <button type="button" className={scope === 'due' ? 'scope-btn is-active' : 'scope-btn'} onClick={() => setScope('due')}>
             到期
@@ -286,6 +290,10 @@ export function Review({ go }: { go: (to: string) => void }) {
             revealed={revealed}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
+            onOpenSource={() => {
+              const jump = readerJumpFor(current, SAMPLES)
+              if (jump) go(readerHref(jump))
+            }}
           />
           {revealed && (
             <div className="grades">
@@ -331,12 +339,14 @@ function CardFace({
   revealed,
   tokenizer,
   onReveal,
+  onOpenSource,
 }: {
   card: KnowledgeCard
   mode: StudyMode
   revealed: boolean
   tokenizer: TokenizerLike | null
   onReveal: () => void
+  onOpenSource?: () => void
 }) {
   const plan = facePlan(mode, revealed)
   const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), card.sentence) : []
@@ -387,11 +397,20 @@ function CardFace({
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}
       {meta && <p className="card-meta">{meta}</p>}
-      {!revealed && (
-        <button type="button" className="reveal" onClick={onReveal}>
-          显示答案
-        </button>
-      )}
+      {(onOpenSource && readerJumpFor(card, SAMPLES)) || !revealed ? (
+        <div className="card-actions">
+          {onOpenSource && readerJumpFor(card, SAMPLES) && (
+            <button type="button" className="text-btn card-source" onClick={onOpenSource}>
+              查看原句
+            </button>
+          )}
+          {!revealed && (
+            <button type="button" className="reveal" onClick={onReveal}>
+              显示答案
+            </button>
+          )}
+        </div>
+      ) : null}
     </article>
   )
 }

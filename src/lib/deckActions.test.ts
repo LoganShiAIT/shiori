@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { applyGrade, createKnowledgeCard, draftWordCard, type KnowledgeCard } from './cards.ts'
-import { applyUndo, isContentWord, isMarkedInDeck, planBatch, savedLemmas } from './deckActions.ts'
+import {
+  applyUndo,
+  dueHint,
+  glossPrimaryLabel,
+  isContentWord,
+  isMarkedInDeck,
+  planBatch,
+  readerHref,
+  readerJumpFor,
+  savedLemmas,
+} from './deckActions.ts'
 import { memoryStore } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
@@ -76,6 +86,40 @@ describe('planBatch', () => {
     expect(drafts.map((draft) => draft.lemma)).toEqual(['空'])
     expect(isContentWord(particle)).toBe(false)
     expect(drafts).toHaveLength(1)
+  })
+})
+
+describe('saved gloss', () => {
+  it('labels a word already in the deck as 已加入 and names when it is due', () => {
+    expect(glossPrimaryLabel(true)).toBe('已加入')
+    expect(glossPrimaryLabel(false)).toBe('加入卡片')
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    expect(dueHint('2026-04-01T00:10:00.000Z', now)).toBe('10分后到期')
+    expect(dueHint('2026-03-01T00:00:00.000Z', now)).toBe('今日到期')
+  })
+})
+
+describe('readerJumpFor', () => {
+  const scripts = [
+    {
+      id: 'art-room',
+      title: '図工室の窓',
+      lines: [{ text: '（放課後。）' }, { text: 'まだいるの。先生は、もう職員室に戻ったよ。' }],
+    },
+  ]
+
+  it('opens the source script on the line that contains the word', () => {
+    const jump = readerJumpFor(
+      {
+        scriptTitle: '図工室の窓',
+        sentence: 'まだいるの。先生は、もう職員室に戻ったよ。',
+        lemma: '先生',
+        surface: '先生',
+      },
+      scripts,
+    )
+    expect(jump).toEqual({ scriptId: 'art-room', lineIndex: 1, lemma: '先生' })
+    expect(readerHref(jump!)).toBe('/?script=art-room&line=1&lemma=%E5%85%88%E7%94%9F')
   })
 })
 

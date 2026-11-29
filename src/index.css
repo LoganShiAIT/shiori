@@ -705,9 +705,39 @@ button {
 }
 
 .deck-count {
-  margin: 14px 0 42px;
+  margin: 14px 0 0;
   font-size: 14px;
   color: var(--brown);
+}
+
+.due-today {
+  margin: 6px 0 28px;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--brown);
+}
+
+.review-head .due-today {
+  margin: 6px 0 0;
+}
+
+.due-hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--brown);
+}
+
+.card-actions {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 22px;
+  margin-top: 28px;
+}
+
+.card-source,
+.card-actions .reveal {
+  margin-top: 0;
 }
 
 .deck-block {
