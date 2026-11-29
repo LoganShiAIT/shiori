@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { toAnkiTsv, downloadText } from '../lib/anki.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
-import { formatDue, isDue } from '../lib/interval.ts'
+import { deckDueLabel, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -133,7 +133,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     </span>
                   </button>
                   <span className="row-side">
-                    <span className="row-when">{formatDue(card.fsrs.due, now)}</span>
+                    <span className="row-when">{deckDueLabel(card, now)}</span>
                     <button type="button" className="text-btn" onClick={() => setEditingId(editingId === card.id ? null : card.id)}>
                       修改
                     </button>

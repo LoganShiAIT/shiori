@@ -1,9 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
-import { draftSentenceCard, draftWordCard, isSameCard, prefillNewWord, withNewWordFields, type CardEdits } from '../lib/cards.ts'
+import {
+  draftSentenceCard,
+  draftWordCard,
+  exampleLabel,
+  listedExamples,
+  prefillNewWord,
+  withFirstExample,
+  withNewWordFields,
+  type CardEdits,
+  type CardExample,
+} from '../lib/cards.ts'
 import { deckWord, dueHint, glossPrimaryLabel, planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
+import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
 import {
   PASTE_TITLE,
@@ -18,7 +29,7 @@ import {
 } from '../lib/paste.ts'
 import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
-import { analyzeLine, posLabel, type AnalyzedToken } from '../lib/tokens.ts'
+import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
@@ -219,18 +230,20 @@ export function Reader() {
     const speaker = activeLine.type === 'speech' ? activeLine.speaker : ''
     const card =
       kind === 'word'
-        ? withNewWordFields(
-            draftWordCard({
-              tokens: activeTokens,
-              index: selected.token,
-              sentence: activeLine.text,
-              speaker,
-              scriptTitle,
-              scriptId: sample?.id ?? savedScript?.id,
-              lineIndex: selected.line,
-              deckId: activeDeckId,
-            }),
-            edits ?? { reading: '', meaning: '', note: '' },
+        ? withFirstExample(
+            withNewWordFields(
+              draftWordCard({
+                tokens: activeTokens,
+                index: selected.token,
+                sentence: activeLine.text,
+                speaker,
+                scriptTitle,
+                scriptId: sample?.id ?? savedScript?.id,
+                lineIndex: selected.line,
+                deckId: activeDeckId,
+              }),
+              edits ?? { reading: '', meaning: '', note: '' },
+            ),
           )
         : draftSentenceCard({
             tokens: activeTokens,
@@ -249,19 +262,6 @@ export function Reader() {
   const entry = activeToken
     ? lookupLex(activeToken.lemma, activeToken.reading, activeToken.pos, activeToken.posDetail)
     : undefined
-  const wordDraft =
-    selected && activeTokens && activeLine
-      ? {
-          deckId: activeDeckId,
-          kind: 'word' as const,
-          lemma: activeToken?.lemma ?? '',
-          sentence: activeLine.text,
-        }
-      : null
-  const sentenceDraft =
-    activeLine && wordDraft
-      ? { deckId: activeDeckId, kind: 'sentence' as const, lemma: activeLine.text, sentence: activeLine.text }
-      : null
   const selectionKey = selected && activeLine ? `${selected.line}:${selected.token}:${activeLine.text}` : ''
   const modelNote = explainLabel === '模型讲解' && remoteKey === selectionKey
   const shownLabel = modelNote ? '模型讲解' : '本地讲解'
@@ -286,7 +286,28 @@ export function Reader() {
   const savedCard = activeToken ? deckWord(library.cards, activeDeckId, activeToken.lemma) : undefined
   const wordSaved = Boolean(savedCard)
   const savedDue = savedCard ? dueHint(savedCard.fsrs.due, new Date()) : null
-  const sentenceSaved = sentenceDraft ? library.cards.some((card) => isSameCard(card, sentenceDraft)) : false
+  const lineExamples = savedCard ? listedExamples(savedCard) : []
+  const sentenceLabel = exampleLabel(lineExamples, activeLine?.text ?? '')
+  const lineStored = sentenceLabel === '已收入此句'
+
+  function currentExample(): CardExample | null {
+    if (!activeLine || !activeTokens) return null
+    return {
+      sentence: activeLine.text,
+      sentenceReading: sentenceReading(activeTokens),
+      speaker: activeLine.type === 'speech' ? activeLine.speaker : '',
+    }
+  }
+
+  async function collectLine(edits?: CardEdits) {
+    const example = currentExample()
+    if (!example) return
+    if (savedCard) {
+      library.addExample(savedCard.id, example)
+      return
+    }
+    await save('word', edits)
+  }
 
   return (
     <div className="reader">
@@ -323,6 +344,21 @@ export function Reader() {
           {batch.length > 0 ? `将加入 ${batch.length} 张` : '都已在书签里'}
         </button>
         {batchNote && <span className="batch-note">{batchNote}</span>}
+        <p className="ruby-switch">
+          <span>假名</span>
+          {FURIGANA_MODES.map((mode, index) => (
+            <span key={mode}>
+              {index > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={library.furigana === mode ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => library.setFurigana(mode)}
+              >
+                {FURIGANA_LABEL[mode]}
+              </button>
+            </span>
+          ))}
+        </p>
         <div className="toc-tools">
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
             从剪贴板读入
@@ -392,6 +428,7 @@ export function Reader() {
                   <RubyLine
                     tokens={tokens}
                     saved={saved}
+                    furigana={library.furigana}
                     selected={selected?.line === index ? selected.token : null}
                     onSelect={(token) => setSelected({ line: index, token })}
                   />
@@ -408,6 +445,7 @@ export function Reader() {
                     <RubyLine
                       tokens={tokens}
                       saved={saved}
+                      furigana={library.furigana}
                       selected={selected?.line === index ? selected.token : null}
                       onSelect={(token) => setSelected({ line: index, token })}
                     />
@@ -420,6 +458,7 @@ export function Reader() {
                 <RubyLine
                   tokens={tokens}
                   saved={saved}
+                  furigana={library.furigana}
                   selected={selected?.line === index ? selected.token : null}
                   onSelect={(token) => setSelected({ line: index, token })}
                 />
@@ -471,11 +510,8 @@ export function Reader() {
                   ink
                   onSave={(edits) => void save('word', edits)}
                   onCancel={() => undefined}
-                  extra={
-                    <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
-                      {sentenceSaved ? '此句已在' : '收入此句'}
-                    </button>
-                  }
+                  extraLabel={sentenceLabel}
+                  onExtra={(edits) => void collectLine(edits)}
                 />
               )}
               {wordSaved && (
@@ -483,8 +519,8 @@ export function Reader() {
                   <button type="button" className="action is-ink" disabled>
                     {glossPrimaryLabel(true)}
                   </button>
-                  <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
-                    {sentenceSaved ? '此句已在' : '收入此句'}
+                  <button type="button" className="action" disabled={lineStored} onClick={() => void collectLine()}>
+                    {sentenceLabel}
                   </button>
                 </div>
               )}

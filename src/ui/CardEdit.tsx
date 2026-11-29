@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { editKeyAction, type CardEdits } from '../lib/cards.ts'
 
 export function CardEdit({
@@ -8,7 +8,8 @@ export function CardEdit({
   submitLabel = '保存',
   hideCancel = false,
   ink = false,
-  extra,
+  extraLabel,
+  onExtra,
 }: {
   card: { reading: string; meaning: string; note?: string }
   onSave: (edits: CardEdits) => void
@@ -16,7 +17,8 @@ export function CardEdit({
   submitLabel?: string
   hideCancel?: boolean
   ink?: boolean
-  extra?: ReactNode
+  extraLabel?: string
+  onExtra?: (edits: CardEdits) => void
 }) {
   const [reading, setReading] = useState(card.reading)
   const [meaning, setMeaning] = useState(card.meaning)
@@ -83,7 +85,11 @@ export function CardEdit({
         <button type="submit" className={ink ? 'action is-ink' : 'text-btn'}>
           {submitLabel}
         </button>
-        {extra}
+        {extraLabel && onExtra && (
+          <button type="button" className="action" onClick={() => onExtra({ reading, meaning, note })}>
+            {extraLabel}
+          </button>
+        )}
         {!hideCancel && (
           <button type="button" className="text-btn" onClick={onCancel}>
             取消

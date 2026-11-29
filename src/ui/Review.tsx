@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { reviewBackNote, type KnowledgeCard } from '../lib/cards.ts'
+import { reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
 import { clozeSpan } from '../lib/cloze.ts'
 import {
   applyUndo,
@@ -440,14 +440,15 @@ function CardFace({
   scripts: ScriptRef[]
 }) {
   const plan = facePlan(mode, revealed)
-  const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), card.sentence) : []
+  const sentence = reviewSentence(card)
+  const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), sentence) : []
   const meta = sourceLine(manuscriptTitle(card, scripts), card.speaker)
-  const span = card.kind === 'word' ? clozeSpan(card.sentence, { lemma: card.lemma, surface: card.surface }) : null
+  const span = card.kind === 'word' ? clozeSpan(sentence, { lemma: card.lemma, surface: card.surface }) : null
   const cloze = span && (
     <>
-      {card.sentence.slice(0, span.start)}
+      {sentence.slice(0, span.start)}
       <span className="blank" />
-      {card.sentence.slice(span.end)}
+      {sentence.slice(span.end)}
     </>
   )
   const sourceJump = readerJumpFor(card, scripts)
@@ -455,7 +456,7 @@ function CardFace({
     revealed && tokens.length > 0 ? (
       <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
     ) : (
-      card.sentence
+      sentence
     )
 
   return (
@@ -475,12 +476,12 @@ function CardFace({
       {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
       {plan.cloze && (
         <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
-          {card.kind === 'sentence' ? card.sentence : cloze || card.sentence}
+          {card.kind === 'sentence' ? sentence : cloze || sentence}
         </div>
       )}
       {plan.lemma && card.kind === 'sentence' && !plan.cloze && !plan.sentence && (
         <h1 className="card-lemma jp is-sentence" lang="ja">
-          {card.sentence}
+          {sentence}
         </h1>
       )}
       {plan.sentence && (

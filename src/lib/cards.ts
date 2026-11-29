@@ -24,6 +24,8 @@ export type KnowledgeCard = {
   explanation: string
   /** 学习者自己写的短注。空则不显示。 */
   note?: string
+  /** 这张词卡收过的例句。最近一句写在 sentence 上，供认读和语境使用。 */
+  examples?: CardExample[]
   mode: StudyMode
   createdAt: string
   fsrs: StoredFsrs
@@ -33,6 +35,12 @@ export type CardEdits = {
   reading: string
   meaning: string
   note: string
+}
+
+export type CardExample = {
+  sentence: string
+  sentenceReading: string
+  speaker: string
 }
 
 export type CardDraft = Omit<KnowledgeCard, 'id' | 'createdAt' | 'fsrs' | 'mode'>
@@ -98,6 +106,45 @@ export function withNewWordFields(draft: CardDraft, fields: CardEdits): CardDraf
     reading: fields.reading.trim() || draft.reading,
     meaning: fields.meaning.trim() || draft.meaning,
     note: note || undefined,
+  }
+}
+
+export function listedExamples(
+  card: Pick<KnowledgeCard, 'examples' | 'sentence' | 'sentenceReading' | 'speaker'>,
+): CardExample[] {
+  if (card.examples && card.examples.length > 0) return card.examples
+  if (!card.sentence) return []
+  return [{ sentence: card.sentence, sentenceReading: card.sentenceReading, speaker: card.speaker }]
+}
+
+export function reviewSentence(card: Pick<KnowledgeCard, 'examples' | 'sentence' | 'sentenceReading' | 'speaker'>): string {
+  const examples = listedExamples(card)
+  return examples[examples.length - 1]?.sentence ?? card.sentence
+}
+
+export function exampleLabel(examples: { sentence: string }[], sentence: string): '收入此句' | '已收入此句' {
+  return examples.some((item) => item.sentence === sentence) ? '已收入此句' : '收入此句'
+}
+
+export function withFirstExample(draft: CardDraft): CardDraft {
+  if (draft.examples && draft.examples.length > 0) return draft
+  if (!draft.sentence) return draft
+  return {
+    ...draft,
+    examples: [{ sentence: draft.sentence, sentenceReading: draft.sentenceReading, speaker: draft.speaker }],
+  }
+}
+
+export function appendExample(card: KnowledgeCard, example: CardExample): KnowledgeCard {
+  const current = listedExamples(card)
+  if (current.some((item) => item.sentence === example.sentence)) return card
+  return {
+    ...card,
+    examples: [...current, example],
+    sentence: example.sentence,
+    sentenceReading: example.sentenceReading,
+    speaker: example.speaker,
+    fsrs: card.fsrs,
   }
 }
 

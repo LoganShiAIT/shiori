@@ -1,17 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  appendExample,
   applyCardEdits,
   applyGrade,
   createKnowledgeCard,
   isSameCard,
   type CardDraft,
   type CardEdits,
+  type CardExample,
   type KnowledgeCard,
 } from '../lib/cards.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
 import type { StoredSitting } from '../lib/deckActions.ts'
 import type { StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
+import { DEFAULT_FURIGANA, type FuriganaMode } from '../lib/furiganaMode.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
 
 type LibraryApi = {
@@ -20,6 +23,7 @@ type LibraryApi = {
   decks: Deck[]
   cards: KnowledgeCard[]
   studyMode: StudyMode
+  furigana: FuriganaMode
   lastScriptId: string | null
   scripts: StoredScript[]
   sitting: StoredSitting | null
@@ -27,7 +31,9 @@ type LibraryApi = {
   saveScript: (script: StoredScript) => Promise<void>
   removeScript: (id: string) => Promise<void>
   updateCard: (id: string, edits: CardEdits) => void
+  addExample: (id: string, example: CardExample) => void
   setSitting: (sitting: StoredSitting | null) => void
+  setFurigana: (mode: FuriganaMode) => void
   addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
   grade: (id: string, name: GradeName) => void
   restoreCard: (card: KnowledgeCard) => void
@@ -44,6 +50,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [persistent, setPersistent] = useState(true)
   const [studyMode, setStudyModeState] = useState<StudyMode>(DEFAULT_STUDY_MODE)
+  const [furigana, setFuriganaState] = useState<FuriganaMode>(DEFAULT_FURIGANA)
   const [lastScriptId, setLastScriptIdState] = useState<string | null>(null)
   const [scripts, setScripts] = useState<StoredScript[]>([])
   const [sitting, setSittingState] = useState<StoredSitting | null>(null)
@@ -66,6 +73,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setCards(data.cards)
           prefsRef.current = data.prefs
           setStudyModeState(data.prefs.studyMode)
+          setFuriganaState(data.prefs.furigana)
           setLastScriptIdState(data.prefs.lastScriptId)
           setSittingState(data.prefs.sitting)
           setScripts(data.scripts)
@@ -126,6 +134,22 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.deleteCard(id)
   }, [])
 
+  const addExample = useCallback((id: string, example: CardExample) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = appendExample(current, example)
+    if (next === current) return
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const setFurigana = useCallback((mode: FuriganaMode) => {
+    const next = { ...prefsRef.current, furigana: mode }
+    prefsRef.current = next
+    setFuriganaState(mode)
+    void storeRef.current?.savePrefs(next)
+  }, [])
+
   const setStudyMode = useCallback((mode: StudyMode) => {
     const next = { ...prefsRef.current, studyMode: mode }
     prefsRef.current = next
@@ -184,6 +208,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       decks,
       cards,
       studyMode,
+      furigana,
       lastScriptId,
       scripts,
       sitting,
@@ -191,7 +216,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveScript,
       removeScript,
       updateCard,
+      addExample,
       setSitting,
+      setFurigana,
       addCard,
       grade,
       restoreCard,
@@ -205,6 +232,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       decks,
       cards,
       studyMode,
+      furigana,
       lastScriptId,
       scripts,
       sitting,
@@ -212,7 +240,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveScript,
       removeScript,
       updateCard,
+      addExample,
       setSitting,
+      setFurigana,
       addCard,
       grade,
       restoreCard,

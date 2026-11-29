@@ -211,6 +211,19 @@ button {
   margin-left: auto;
 }
 
+.ruby-switch {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--brown);
+}
+
+.ruby-switch .scope-btn {
+  padding: 0;
+}
+
 .file-input {
   position: absolute;
   width: 1px;
@@ -922,7 +935,7 @@ button {
 
 .row-when {
   font-size: 13px;
-  color: var(--ink-faint);
+  color: var(--brown);
 }
 
 .batch-note {

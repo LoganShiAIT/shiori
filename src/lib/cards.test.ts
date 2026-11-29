@@ -6,10 +6,15 @@ import {
   createKnowledgeCard,
   draftSentenceCard,
   draftWordCard,
+  appendExample,
   editKeyAction,
+  exampleLabel,
   isSameCard,
+  listedExamples,
   prefillNewWord,
   reviewBackNote,
+  reviewSentence,
+  withFirstExample,
   withNewWordFields,
   type CardDraft,
 } from './cards.ts'
@@ -185,6 +190,25 @@ describe('prefillNewWord', () => {
     expect(card.reading).toBe('てがみ')
     expect(card.meaning).toBe('书信')
     expect(card.note).toBe('站台上的信')
+  })
+})
+
+describe('examples', () => {
+  const now = new Date('2026-04-01T00:00:00.000Z')
+
+  it('adds the current line, appends another, and does not duplicate it', () => {
+    const first = withFirstExample(draft())
+    const card = createKnowledgeCard(first, now, 'card-1')
+    expect(listedExamples(card).map((item) => item.sentence)).toEqual([sentence])
+    expect(exampleLabel(listedExamples(card), sentence)).toBe('已收入此句')
+    expect(exampleLabel(listedExamples(card), '別の文。')).toBe('收入此句')
+    const added = appendExample(card, { sentence: '別の文。', sentenceReading: 'べつのぶん', speaker: '透' })
+    expect(added.fsrs).toBe(card.fsrs)
+    expect(added.id).toBe(card.id)
+    expect(reviewSentence(added)).toBe('別の文。')
+    expect(listedExamples(added)).toHaveLength(2)
+    expect(appendExample(added, { sentence: '別の文。', sentenceReading: 'べつのぶん', speaker: '透' })).toBe(added)
+    expect(exampleLabel(listedExamples(added), '別の文。')).toBe('已收入此句')
   })
 })
 

@@ -56,7 +56,7 @@ describe('mode preference', () => {
     expect(before.prefs.studyMode).toBe('read')
     const card = wordCard('補習', '今日の補習。')
     await store.saveCard(card)
-    await store.savePrefs({ id: 'main', studyMode: 'context', lastScriptId: 'bus-stop', sitting: null })
+    await store.savePrefs({ ...defaultPrefs(), studyMode: 'context', lastScriptId: 'bus-stop' })
     const after = await store.load()
     expect(after.prefs.studyMode).toBe('context')
     expect(after.prefs.lastScriptId).toBe('bus-stop')
