@@ -18,6 +18,8 @@ import {
   nextExampleIndex,
   reviewSentence,
   selectExample,
+  suspendCard,
+  unsuspendCard,
   withFirstExample,
   withNewWordFields,
   type CardDraft,
@@ -227,6 +229,21 @@ describe('examples', () => {
     expect(reviewSentence(shown)).toBe(sentence)
     expect(shown.fsrs).toBe(added.fsrs)
     expect(nextExampleIndex(only)).toBe(-1)
+  })
+})
+
+describe('suspendCard', () => {
+  it('leaves the schedule untouched and can be restored', () => {
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    const card = createKnowledgeCard(draft(), now, 'card-1')
+    const graded = applyGrade(card, 'good', now)
+    const held = suspendCard(graded)
+    expect(held.suspended).toBe(true)
+    expect(held.fsrs).toBe(graded.fsrs)
+    expect(held.fsrs.reps).toBe(1)
+    const back = unsuspendCard(held)
+    expect(back.suspended).toBe(false)
+    expect(back.fsrs).toBe(graded.fsrs)
   })
 })
 

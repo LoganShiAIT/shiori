@@ -15,7 +15,7 @@ import {
 } from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
 import { manuscriptTitle, sourceLine } from '../lib/paste.ts'
-import { formatInterval, isDue } from '../lib/interval.ts'
+import { formatInterval, isSchedulableDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
   emptyTally,
@@ -98,7 +98,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       if (cardIds && !cardIds.has(card.id)) return false
       return true
     })
-    const dueNow = rows.filter((card) => isDue(card.fsrs.due, stamp)).length
+    const dueNow = rows.filter((card) => isSchedulableDue(card, stamp)).length
     setAnchor(stamp.getTime())
     setSessionTotal(scope === 'due' ? dueNow : rows.length)
     setSeen(0)
@@ -124,7 +124,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   }, [sessionKey, deckId, scope, filterKey])
 
   const now = new Date(anchor)
-  const queue = sortCards(scope === 'due' ? pool.filter((card) => isDue(card.fsrs.due, now)) : pool)
+  const queue = sortCards(scope === 'due' ? pool.filter((card) => isSchedulableDue(card, now)) : pool)
   const focused = focusId ? pool.find((card) => card.id === focusId) : undefined
   const current = focused ?? (scope === 'due' ? queue[0] : queue[index])
 
@@ -267,7 +267,7 @@ export function Review({ go }: { go: (to: string) => void }) {
               : `${Math.min(index + 1, queue.length)} / ${queue.length}`
             : ''}
           </p>
-          <p className="due-today">{dueTodayLabel(library.cards.filter((card) => isDue(card.fsrs.due, now)).length)}</p>
+          <p className="due-today">{dueTodayLabel(library.cards.filter((card) => isSchedulableDue(card, now)).length)}</p>
         </div>
         <div className="scope">
           <button type="button" className={scope === 'due' ? 'scope-btn is-active' : 'scope-btn'} onClick={() => setScope('due')}>
@@ -388,6 +388,7 @@ export function Review({ go }: { go: (to: string) => void }) {
                 ? () => library.selectExample(current.id, nextExampleIndex(current))
                 : undefined
             }
+            onSuspend={() => library.setSuspended(current.id, !current.suspended)}
           />
           {revealed && (
             <div className="grades">
@@ -435,6 +436,7 @@ function CardFace({
   onReveal,
   onOpenSource,
   onNextExample,
+  onSuspend,
   scripts,
 }: {
   card: KnowledgeCard
@@ -444,6 +446,7 @@ function CardFace({
   onReveal: () => void
   onOpenSource?: () => void
   onNextExample?: () => void
+  onSuspend?: () => void
   scripts: ScriptRef[]
 }) {
   const plan = facePlan(mode, revealed)
@@ -498,7 +501,7 @@ function CardFace({
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}
       {meta && <p className="card-meta">{meta}</p>}
-      {(onOpenSource && sourceJump) || !revealed ? (
+      {(onOpenSource && sourceJump) || onSuspend || !revealed ? (
         <div className="card-actions">
           {onOpenSource && sourceJump && (
             <button type="button" className="text-btn card-source" onClick={onOpenSource}>
@@ -508,6 +511,11 @@ function CardFace({
           {revealed && onNextExample && listedExamples(card).length > 1 && (
             <button type="button" className="text-btn card-source" onClick={onNextExample}>
               另一例
+            </button>
+          )}
+          {revealed && onSuspend && (
+            <button type="button" className="text-btn card-source" onClick={onSuspend}>
+              {card.suspended ? '恢复' : '搁置'}
             </button>
           )}
           {!revealed && (

@@ -14,7 +14,7 @@ import {
   type CardEdits,
   type CardExample,
 } from '../lib/cards.ts'
-import { contentSpots, deckWord, dueHint, glossPrimaryLabel, moveSelection, planBatch, readerKeyAction, savedLemmas } from '../lib/deckActions.ts'
+import { batchLabel, contentSpots, deckWord, dueHint, glossPrimaryLabel, moveSelection, planBatch, READER_HINT, readerKeyAction, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
@@ -213,6 +213,7 @@ export function Reader() {
   }
 
   async function addBatch() {
+    if (batch.length === 0) return
     let added = 0
     for (const item of batch) {
       const result = await library.addCard(item)
@@ -371,7 +372,7 @@ export function Reader() {
           {PASTE_TITLE}
         </button>
         <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
-          {batch.length > 0 ? `将加入 ${batch.length} 张` : '都已在书签里'}
+          {batchLabel(batch.length, library.decks.find((deck) => deck.id === activeDeckId)?.name ?? '书签')}
         </button>
         {batchNote && <span className="batch-note">{batchNote}</span>}
         <p className="ruby-switch">
@@ -396,6 +397,7 @@ export function Reader() {
           {pasteNote && <span className="batch-note">{pasteNote}</span>}
         </div>
       </div>
+      <p className="reader-hint">{READER_HINT}</p>
 
       <article className="script">
         <header>

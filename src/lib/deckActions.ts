@@ -1,4 +1,6 @@
-import { draftWordCard, type CardDraft, type KnowledgeCard } from './cards.ts'
+import { draftWordCard, prefillNewWord, withFirstExample, withNewWordFields, type CardDraft, type KnowledgeCard } from './cards.ts'
+import { explainLocally } from './explain.ts'
+import { lookupLex } from './dictionary.ts'
 import { formatInterval, isDue } from './interval.ts'
 import type { GradeName } from './schedule.ts'
 import type { AnalyzedToken } from './tokens.ts'
@@ -138,6 +140,13 @@ export type BatchLine = {
   lineIndex?: number
 }
 
+export function batchLabel(count: number, deckName: string): string {
+  if (count <= 0) return `都已在${deckName}里`
+  return `将加入 ${count} 张`
+}
+
+export const READER_HINT = '← → 选词 · Enter 加入 · Esc 取消'
+
 export function planBatch(lines: BatchLine[], cards: KnowledgeCard[], deckId: string): CardDraft[] {
   const seen = savedLemmas(cards, deckId)
   const drafts: CardDraft[] = []
@@ -145,17 +154,29 @@ export function planBatch(lines: BatchLine[], cards: KnowledgeCard[], deckId: st
     line.tokens.forEach((token, index) => {
       if (!isContentWord(token) || seen.has(token.lemma)) return
       seen.add(token.lemma)
+      const base = draftWordCard({
+        tokens: line.tokens,
+        index,
+        sentence: line.sentence,
+        speaker: line.speaker,
+        scriptTitle: line.scriptTitle,
+        scriptId: line.scriptId,
+        lineIndex: line.lineIndex,
+        deckId,
+      })
+      const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
       drafts.push(
-        draftWordCard({
-          tokens: line.tokens,
-          index,
-          sentence: line.sentence,
-          speaker: line.speaker,
-          scriptTitle: line.scriptTitle,
-          scriptId: line.scriptId,
-          lineIndex: line.lineIndex,
-          deckId,
-        }),
+        withFirstExample(
+          withNewWordFields(
+            base,
+            prefillNewWord({
+              tokenReading: token.reading,
+              lexiconReading: entry?.reading,
+              lexiconMeanings: entry?.meanings,
+              localExplanation: explainLocally(line.tokens, index),
+            }),
+          ),
+        ),
       )
     })
   }

@@ -4,12 +4,14 @@ import {
   applyUndo,
   dueHint,
   glossPrimaryLabel,
+  batchLabel,
   contentSpots,
   isContentWord,
   moveSelection,
   readerKeyAction,
   isMarkedInDeck,
   planBatch,
+  READER_HINT,
   canUndo,
   cardsInView,
   liveUndoStack,
@@ -114,6 +116,23 @@ describe('planBatch', () => {
     expect(readerKeyAction('Enter', false)).toBe('add')
     expect(readerKeyAction('Enter', true)).toBe('none')
     expect(readerKeyAction('Escape', false)).toBe('clear')
+    expect(READER_HINT).toBe('← → 选词 · Enter 加入 · Esc 取消')
+  })
+
+  it('counts only new content words and does nothing when they are already saved', () => {
+    const existing = wordCard('補習', '今日の補習。')
+    const unknown = token({ surface: '架空', lemma: '架空', pos: '名詞', reading: 'かくう' })
+    const lines = [{ tokens: [unknown, particle, hoshuu], sentence: '架空は補習。' }]
+    const fresh = planBatch(lines, [], 'shiori')
+    expect(fresh.map((draft) => draft.lemma)).toEqual(['架空', '補習'])
+    expect(fresh[0]?.reading).toBe('かくう')
+    expect(fresh[0]?.meaning.length).toBeGreaterThan(0)
+    const again = planBatch(lines, [existing], 'shiori')
+    expect(again.map((draft) => draft.lemma)).toEqual(['架空'])
+    expect(again.some((draft) => draft.lemma === '補習')).toBe(false)
+    expect(planBatch(lines, [existing, wordCard('架空', '架空は補習。')], 'shiori')).toEqual([])
+    expect(batchLabel(0, '书签')).toBe('都已在书签里')
+    expect(batchLabel(2, '旅行')).toBe('将加入 2 张')
   })
 })
 

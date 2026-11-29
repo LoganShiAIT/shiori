@@ -3,7 +3,7 @@ import { toAnkiTsv, downloadText } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
-import { deckDueLabel, isDue } from '../lib/interval.ts'
+import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -23,7 +23,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 
-  const dueCount = library.cards.filter((card) => isDue(card.fsrs.due, now)).length
+  const dueCount = library.cards.filter((card) => isSchedulableDue(card, now)).length
 
   async function createDeck() {
     const deck = await library.addDeck(name)
@@ -162,7 +162,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         const cards = cardsInView(library.cards, deck.id, query)
         if (query.trim() && cards.length === 0) return null
         const href = reviewHref(deck.id, cards, query)
-        const due = cards.filter((card) => isDue(card.fsrs.due, now)).length
+        const due = cards.filter((card) => isSchedulableDue(card, now)).length
         return (
           <section key={deck.id} className="deck-block">
             <div className="deck-head">
@@ -273,6 +273,13 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     <span className="row-when">{deckDueLabel(card, now)}</span>
                     <button type="button" className="text-btn" onClick={() => setEditingId(editingId === card.id ? null : card.id)}>
                       修改
+                    </button>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => library.setSuspended(card.id, !card.suspended)}
+                    >
+                      {card.suspended ? '恢复' : '搁置'}
                     </button>
                     <button type="button" className="text-btn" onClick={() => library.removeCard(card.id)}>
                       移出

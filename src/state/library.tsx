@@ -7,6 +7,8 @@ import {
   isSameCard,
   removeExample,
   selectExample,
+  suspendCard,
+  unsuspendCard,
   type CardDraft,
   type CardEdits,
   type CardExample,
@@ -41,6 +43,7 @@ type LibraryApi = {
   renameDeck: (id: string, name: string) => Promise<boolean>
   removeDeck: (id: string) => Promise<boolean>
   moveCard: (id: string, deckId: string) => void
+  setSuspended: (id: string, suspended: boolean) => void
   importBackup: (backup: ShioriBackup) => Promise<void>
   setSitting: (sitting: StoredSitting | null) => void
   setFurigana: (mode: FuriganaMode) => void
@@ -135,6 +138,15 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     for (const card of gone) await storeRef.current?.deleteCard(card.id)
     return true
   }, [decks])
+
+  const setSuspended = useCallback((id: string, suspended: boolean) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = suspended ? suspendCard(current) : unsuspendCard(current)
+    if (next === current) return
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
 
   const moveCardTo = useCallback((id: string, deckId: string) => {
     const current = cardsRef.current.find((card) => card.id === id)
@@ -291,6 +303,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       renameDeck: renameDeckById,
       removeDeck: removeDeckById,
       moveCard: moveCardTo,
+      setSuspended,
       importBackup: applySnapshot,
       setSitting,
       setFurigana,
@@ -321,6 +334,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       renameDeckById,
       removeDeckById,
       moveCardTo,
+      setSuspended,
       applySnapshot,
       setSitting,
       setFurigana,

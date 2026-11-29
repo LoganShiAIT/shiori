@@ -24,6 +24,8 @@ export type KnowledgeCard = {
   explanation: string
   /** 学习者自己写的短注。空则不显示。 */
   note?: string
+  /** 搁置后不进入到期，也不进入「复习这一叠」。 */
+  suspended?: boolean
   /** 这张词卡收过的例句。最近一句写在 sentence 上，供认读和语境使用。 */
   examples?: CardExample[]
   mode: StudyMode
@@ -207,6 +209,16 @@ export function appendExample(card: KnowledgeCard, example: CardExample): Knowle
     speaker: example.speaker,
     fsrs: card.fsrs,
   }
+}
+
+export function suspendCard(card: KnowledgeCard): KnowledgeCard {
+  if (card.suspended) return card
+  return { ...card, suspended: true, fsrs: card.fsrs }
+}
+
+export function unsuspendCard(card: KnowledgeCard): KnowledgeCard {
+  if (!card.suspended) return card
+  return { ...card, suspended: false, fsrs: card.fsrs }
 }
 
 export function editKeyAction(key: string, field: string): 'save' | 'cancel' | 'newline' | 'none' {

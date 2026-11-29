@@ -18,7 +18,8 @@ export function formatDue(dueIso: string, now: Date): string {
   return `${formatInterval(now, due)}后`
 }
 
-export function deckDueLabel(card: { fsrs: { due: string; reps: number } }, now: Date): string {
+export function deckDueLabel(card: { suspended?: boolean; fsrs: { due: string; reps: number } }, now: Date): string {
+  if (card.suspended) return '已搁置'
   if (card.fsrs.reps === 0) return '新卡'
   if (isDue(card.fsrs.due, now)) return '今日到期'
   return `${formatInterval(now, new Date(card.fsrs.due))}后`
@@ -26,4 +27,8 @@ export function deckDueLabel(card: { fsrs: { due: string; reps: number } }, now:
 
 export function isDue(dueIso: string, now: Date): boolean {
   return new Date(dueIso).getTime() <= now.getTime()
+}
+
+export function isSchedulableDue(card: { suspended?: boolean; fsrs: { due: string } }, now: Date): boolean {
+  return !card.suspended && isDue(card.fsrs.due, now)
 }

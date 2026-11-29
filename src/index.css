@@ -164,7 +164,15 @@ button {
   flex-wrap: wrap;
   gap: 4px 22px;
   align-items: baseline;
-  margin-bottom: 8px;
+  margin-bottom: 0;
+}
+
+.reader-hint {
+  grid-column: 1 / -1;
+  margin: 0 0 18px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--brown);
 }
 
 
