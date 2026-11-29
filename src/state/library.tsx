@@ -1,0 +1,104 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { applyGrade, createKnowledgeCard, isSameCard, type CardDraft, type KnowledgeCard } from '../lib/cards.ts'
+import { openCardStore, type CardStore, type Deck } from '../lib/db.ts'
+import type { GradeName } from '../lib/schedule.ts'
+
+type LibraryApi = {
+  ready: boolean
+  persistent: boolean
+  decks: Deck[]
+  cards: KnowledgeCard[]
+  addDeck: (name: string) => Promise<Deck | null>
+  addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
+  grade: (id: string, name: GradeName) => void
+  removeCard: (id: string) => void
+}
+
+const LibraryContext = createContext<LibraryApi | null>(null)
+
+export function LibraryProvider({ children }: { children: ReactNode }) {
+  const [decks, setDecks] = useState<Deck[]>([])
+  const [cards, setCards] = useState<KnowledgeCard[]>([])
+  const [ready, setReady] = useState(false)
+  const [persistent, setPersistent] = useState(true)
+  const storeRef = useRef<CardStore | null>(null)
+  const cardsRef = useRef(cards)
+  useEffect(() => {
+    cardsRef.current = cards
+  }, [cards])
+
+  useEffect(() => {
+    let cancel = false
+    openCardStore()
+      .then(({ store, persistent: stored }) => {
+        if (cancel) return
+        storeRef.current = store
+        return store.load().then((data) => {
+          if (cancel) return
+          setDecks(data.decks)
+          setCards(data.cards)
+          setPersistent(stored)
+          setReady(true)
+        })
+      })
+      .catch(() => {
+        if (cancel) return
+        setPersistent(false)
+        setReady(true)
+      })
+    return () => {
+      cancel = true
+    }
+  }, [])
+
+  const addDeck = useCallback(
+    async (name: string) => {
+      const trimmed = name.trim()
+      if (!trimmed) return null
+      if (decks.some((deck) => deck.name === trimmed)) return null
+      const deck: Deck = {
+        id: crypto.randomUUID(),
+        name: trimmed,
+        createdAt: new Date().toISOString(),
+      }
+      setDecks((prev) => [...prev, deck])
+      await storeRef.current?.saveDeck(deck)
+      return deck
+    },
+    [decks],
+  )
+
+  const addCard = useCallback(async (draft: CardDraft) => {
+    if (cardsRef.current.some((card) => isSameCard(card, draft))) return 'duplicate' as const
+    const card = createKnowledgeCard(draft, new Date())
+    setCards((prev) => [...prev, card])
+    await storeRef.current?.saveCard(card)
+    return 'added' as const
+  }, [])
+
+  const grade = useCallback((id: string, name: GradeName) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = applyGrade(current, name, new Date())
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const removeCard = useCallback((id: string) => {
+    setCards((prev) => prev.filter((card) => card.id !== id))
+    void storeRef.current?.deleteCard(id)
+  }, [])
+
+  const api = useMemo<LibraryApi>(
+    () => ({ ready, persistent, decks, cards, addDeck, addCard, grade, removeCard }),
+    [ready, persistent, decks, cards, addDeck, addCard, grade, removeCard],
+  )
+
+  return <LibraryContext.Provider value={api}>{children}</LibraryContext.Provider>
+}
+
+export function useLibrary(): LibraryApi {
+  const value = useContext(LibraryContext)
+  if (!value) throw new Error('页面还没有准备好牌组')
+  return value
+}

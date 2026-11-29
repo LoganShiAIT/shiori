@@ -1,0 +1,175 @@
+import { useEffect, useState } from 'react'
+import { toAnkiTsv, downloadText } from '../lib/anki.ts'
+import { formatDue, isDue } from '../lib/interval.ts'
+import type { Deck } from '../lib/db.ts'
+import { useLibrary } from '../state/library.tsx'
+
+export function Decks({ go }: { go: (to: string) => void }) {
+  const library = useLibrary()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [naming, setNaming] = useState(false)
+  const [name, setName] = useState('')
+  const [toast, setToast] = useState<string | null>(null)
+  const [now] = useState(() => new Date())
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), 2200)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
+  const dueCount = library.cards.filter((card) => isDue(card.fsrs.due, now)).length
+
+  async function createDeck() {
+    const deck = await library.addDeck(name)
+    if (!deck) {
+      setToast(name.trim() ? '已经有这个名字' : '先写一个名字')
+      return
+    }
+    setName('')
+    setNaming(false)
+    setToast(`已建立「${deck.name}」`)
+  }
+
+  function exportDeck(deck: Deck) {
+    const rows = library.cards
+      .filter((card) => card.deckId === deck.id)
+      .map((card) => ({
+        lemma: card.lemma,
+        reading: card.reading,
+        meaning: card.meaning,
+        sentence: card.sentence,
+        deck: deck.name,
+      }))
+    if (rows.length === 0) {
+      setToast('这一叠还是空的')
+      return
+    }
+    downloadText(`shiori-${deck.name}.txt`, toAnkiTsv(rows))
+  }
+
+  if (!library.ready) return <p className="loading">正在打开书签</p>
+
+  return (
+    <section className="deck-page">
+      <header className="deck-intro">
+        <h1 className="deck-title">牌组</h1>
+        <p className="deck-count">
+          {library.decks.length} 叠 · {library.cards.length} 张
+          {dueCount > 0 ? ` · ${dueCount} 张到期` : ''}
+        </p>
+      </header>
+
+      {library.cards.length === 0 && (
+        <div className="empty-stage left">
+          <p className="empty-copy">还没有摘下来的卡片。在阅读里点一个词，把它收进书签。</p>
+          <button type="button" className="text-btn" onClick={() => go('/')}>
+            去阅读
+          </button>
+        </div>
+      )}
+
+      {library.decks.map((deck) => {
+        const cards = library.cards.filter((card) => card.deckId === deck.id)
+        const due = cards.filter((card) => isDue(card.fsrs.due, now)).length
+        return (
+          <section key={deck.id} className="deck-block">
+            <div className="deck-head">
+              <div>
+                <h2 className="deck-name">{deck.name}</h2>
+                <p className="deck-meta">
+                  {cards.length} 张{due > 0 ? ` · ${due} 张到期` : ''}
+                </p>
+              </div>
+              <div className="deck-tools">
+                <button type="button" className="text-btn" onClick={() => go(`/review?deck=${deck.id}`)}>
+                  复习这一叠
+                </button>
+                <button type="button" className="text-btn" onClick={() => exportDeck(deck)}>
+                  导出
+                </button>
+              </div>
+            </div>
+            {cards.map((card) => {
+              const open = openId === card.id
+              return (
+                <div key={card.id} className="row">
+                  <button
+                    type="button"
+                    className="row-main"
+                    aria-expanded={open}
+                    onClick={() => setOpenId(open ? null : card.id)}
+                  >
+                    <span className="row-lemma jp" lang="ja">
+                      {card.lemma}
+                    </span>
+                    <span className="row-gloss">
+                      <span className="kana" lang="ja">
+                        {card.reading}
+                      </span>
+                      {card.meaning ? `　${card.meaning.split('\n')[0]}` : ''}
+                    </span>
+                  </button>
+                  <span className="row-when">{formatDue(card.fsrs.due, now)}</span>
+                  {open && (
+                    <div className="row-extra">
+                      <p className="row-sentence jp" lang="ja">
+                        {card.sentence}
+                      </p>
+                      <button type="button" className="text-btn" onClick={() => library.removeCard(card.id)}>
+                        移出
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </section>
+        )
+      })}
+
+      <div className="new-deck">
+        {naming ? (
+          <form
+            className="inline-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void createDeck()
+            }}
+          >
+            <input
+              className="quiet-input"
+              value={name}
+              placeholder="这一叠的名字"
+              onChange={(event) => setName(event.target.value)}
+              autoFocus
+            />
+            <button type="submit" className="text-btn">
+              建立
+            </button>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setNaming(false)
+                setName('')
+              }}
+            >
+              取消
+            </button>
+          </form>
+        ) : (
+          <button type="button" className="text-btn" onClick={() => setNaming(true)}>
+            新的一叠
+          </button>
+        )}
+      </div>
+
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </section>
+  )
+}

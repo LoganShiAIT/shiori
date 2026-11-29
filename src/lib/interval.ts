@@ -1,0 +1,23 @@
+export function formatInterval(from: Date, due: Date): string {
+  const ms = due.getTime() - from.getTime()
+  if (ms < 45_000) return '1分'
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 60) return `${minutes}分`
+  const hours = Math.round(minutes / 60)
+  if (hours < 20) return `${hours}小时`
+  const days = Math.max(1, Math.round(hours / 24))
+  if (days < 30) return `${days}天`
+  const months = Math.round(days / 30)
+  if (months < 18) return `${months}个月`
+  return `${Math.max(1, Math.round(days / 365))}年`
+}
+
+export function formatDue(dueIso: string, now: Date): string {
+  const due = new Date(dueIso)
+  if (due.getTime() <= now.getTime()) return '到期'
+  return `${formatInterval(now, due)}后`
+}
+
+export function isDue(dueIso: string, now: Date): boolean {
+  return new Date(dueIso).getTime() <= now.getTime()
+}
