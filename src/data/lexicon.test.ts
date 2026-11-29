@@ -1,0 +1,62 @@
+import * as kuromoji from 'kuromoji'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { SAMPLES } from './samples.ts'
+import { isContentWord } from '../lib/deckActions.ts'
+import { lookupLex } from '../lib/dictionary.ts'
+import { glossLine } from '../lib/explain.ts'
+import { analyzeLine, type RawToken } from '../lib/tokens.ts'
+
+let tokenize: (text: string) => RawToken[]
+
+beforeAll(async () => {
+  const dicPath = decodeURIComponent(new URL('../../node_modules/kuromoji/dict', import.meta.url).pathname)
+  const tokenizer = await new Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures>>((resolve, reject) => {
+    kuromoji.builder({ dicPath }).build((err, built) => {
+      if (err || !built) reject(err ?? new Error('kuromoji'))
+      else resolve(built)
+    })
+  })
+  tokenize = (text) => tokenizer.tokenize(text)
+})
+
+function glossAt(text: string, surface: string): { reading: string; gloss: string } {
+  const tokens = analyzeLine(tokenize, text)
+  const token = tokens.find((item) => item.surface === surface || item.lemma === surface)
+  if (!token) throw new Error(`missing ${surface}`)
+  const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+  if (!entry) throw new Error(`no lexicon ${token.lemma}`)
+  return { reading: entry.reading, gloss: glossLine(token, entry.meanings) }
+}
+
+describe('sample lexicon', () => {
+  it('gives each bundled manuscript a Chinese gloss and a reading', () => {
+    expect(glossAt('もう職員室に戻ったよ。', '職員')).toEqual({ reading: 'しょくいん', gloss: '职员' })
+    expect(glossAt('絵の具の匂いがまだ残っている。', '絵の具')).toEqual({ reading: 'えのぐ', gloss: '颜料' })
+    expect(glossAt('終電、来ちゃう。', '終電')).toEqual({ reading: 'しゅうでん', gloss: '末班电车' })
+    expect(glossAt('手紙、書くよ。', '手紙')).toEqual({ reading: 'てがみ', gloss: '信' })
+    expect(glossAt('このホームで空を見ること。', 'ホーム')).toEqual({ reading: 'ほーむ', gloss: '站台' })
+    expect(glossAt('この著者、授業で名前だけ出てきたんです。', '著者')).toEqual({ reading: 'ちょしゃ', gloss: '作者' })
+    expect(glossAt('立ち読みは、この店の隠れた入り口だから。', '立ち読み')).toEqual({ reading: 'たちよみ', gloss: '站着翻书' })
+    expect(glossAt('濡れた傘を畳んでいる。', '傘')).toEqual({ reading: 'かさ', gloss: '伞' })
+    expect(glossAt('バス停の屋根の下で。', 'バス停')).toEqual({ reading: 'ばすてい', gloss: '公共汽车站' })
+    expect(glossAt('そうなんだ。', 'ん')).toEqual({ reading: 'ん', gloss: '说明语气' })
+  })
+
+  it('does not leave a content word as raw tokenizer output', () => {
+    const bare: string[] = []
+    for (const sample of SAMPLES) {
+      for (const line of sample.lines) {
+        for (const token of analyzeLine(tokenize, line.text)) {
+          if (!isContentWord(token)) continue
+          const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+          const gloss = glossLine(token, entry?.meanings)
+          const han = /[\u4e00-\u9fff]/.test(gloss)
+          if (!entry?.reading || !han || gloss.includes('读作')) {
+            bare.push(`${sample.id} ${token.lemma} ${gloss}`)
+          }
+        }
+      }
+    }
+    expect(bare).toEqual([])
+  })
+})

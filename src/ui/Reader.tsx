@@ -26,6 +26,8 @@ import {
   restoreReaderPlace,
   reviewThisScriptHref,
   scriptTitleFull,
+  sourceTabLabel,
+  truncatedTitle,
   withReaderPlace,
   type ReaderPlace,
   type StoredScript,
@@ -78,13 +80,15 @@ export function Reader({ go }: { go: (to: string) => void }) {
   useEffect(() => {
     if (!jump || jump.scriptId !== source || !tokenizer) return
     const tokens = analyzed[jump.line]
-    if (!tokens?.length) return
-    const tokenIndex = tokens.findIndex((token) => token.lemma === jump.lemma || token.surface === jump.lemma)
-    if (tokenIndex < 0) return
-    setSelected({ line: jump.line, token: tokenIndex })
+    const tokenIndex = tokens?.findIndex((token) => token.lemma === jump.lemma || token.surface === jump.lemma) ?? -1
+    if (tokenIndex >= 0) setSelected({ line: jump.line, token: tokenIndex })
+    const line = jump.line
     setJump(null)
     window.requestAnimationFrame(() => {
-      document.querySelector('.token.is-selected')?.scrollIntoView({
+      const target =
+        (tokenIndex >= 0 ? document.querySelector('.token.is-selected') : null) ??
+        document.querySelector(`[data-line="${line}"]`)
+      target?.scrollIntoView({
         block: 'center',
         behavior: scrollBehavior(prefersReducedMotion()),
       })
@@ -345,57 +349,66 @@ export function Reader({ go }: { go: (to: string) => void }) {
     <div className="reader">
       <div className="manuscript">
         <p className="toc-label">原稿</p>
-        {SAMPLES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
-            onClick={() => chooseSource(item.id)}
-          >
-            {item.titleZh}
-          </button>
-        ))}
-        {library.scripts.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
-            onClick={() => chooseSource(item.id)}
-          >
-            {pasteTabLabel(item)}
-          </button>
-        ))}
-        <button
-          type="button"
-          className={source === 'paste' ? 'toc-btn is-active' : 'toc-btn'}
-          onClick={() => chooseSource('paste')}
-        >
-          {PASTE_TITLE}
-        </button>
-        {(sample || savedScript) && (
-          <button type="button" className="text-btn" onClick={() => go(reviewThisScriptHref(currentScriptTitle()))}>
-            复习此稿
-          </button>
-        )}
-        <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
-          {batchLabel(batch.length, library.decks.find((deck) => deck.id === activeDeckId)?.name ?? '书签')}
-        </button>
-        {batchNote && <span className="batch-note">{batchNote}</span>}
-        <p className="ruby-switch">
-          <span>假名</span>
-          {FURIGANA_MODES.map((mode, index) => (
-            <span key={mode}>
-              {index > 0 && <span className="scope-dot">·</span>}
-              <button
-                type="button"
-                className={library.furigana === mode ? 'scope-btn is-active' : 'scope-btn'}
-                onClick={() => library.setFurigana(mode)}
-              >
-                {FURIGANA_LABEL[mode]}
-              </button>
-            </span>
+        <div className="toc-tabs">
+          {SAMPLES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
+              title={truncatedTitle(item.titleZh)}
+              onClick={() => chooseSource(item.id)}
+            >
+              {sourceTabLabel(item.titleZh)}
+            </button>
           ))}
-        </p>
+          {library.scripts.map((item) => {
+            const full = pasteTabLabel(item)
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
+                title={truncatedTitle(full)}
+                onClick={() => chooseSource(item.id)}
+              >
+                {sourceTabLabel(full)}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            className={source === 'paste' ? 'toc-btn is-active' : 'toc-btn'}
+            onClick={() => chooseSource('paste')}
+          >
+            {PASTE_TITLE}
+          </button>
+        </div>
+        <div className="toc-actions">
+          {(sample || savedScript) && (
+            <button type="button" className="text-btn" onClick={() => go(reviewThisScriptHref(currentScriptTitle()))}>
+              复习此稿
+            </button>
+          )}
+          <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
+            {batchLabel(batch.length, library.decks.find((deck) => deck.id === activeDeckId)?.name ?? '书签')}
+          </button>
+          {batchNote && <span className="batch-note">{batchNote}</span>}
+          <p className="ruby-switch">
+            <span>假名</span>
+            {FURIGANA_MODES.map((mode, index) => (
+              <span key={mode}>
+                {index > 0 && <span className="scope-dot">·</span>}
+                <button
+                  type="button"
+                  className={library.furigana === mode ? 'scope-btn is-active' : 'scope-btn'}
+                  onClick={() => library.setFurigana(mode)}
+                >
+                  {FURIGANA_LABEL[mode]}
+                </button>
+              </span>
+            ))}
+          </p>
+        </div>
         <div className="toc-tools">
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
             从剪贴板读入
@@ -462,7 +475,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
             const tokens = analyzed[index] ?? []
             if (line.type === 'direction') {
               return (
-                <p key={index} className="direction jp" lang="ja">
+                <p key={index} className="direction jp" lang="ja" data-line={index}>
                   <RubyLine
                     tokens={tokens}
                     saved={saved}
@@ -475,7 +488,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
             }
             if (line.type === 'speech') {
               return (
-                <div key={index} className="utterance">
+                <div key={index} className="utterance" data-line={index}>
                   <div className="speaker kana" lang="ja">
                     {line.speaker}
                   </div>
@@ -492,7 +505,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
               )
             }
             return (
-              <p key={index} className="speech jp" lang="ja">
+              <p key={index} className="speech jp" lang="ja" data-line={index}>
                 <RubyLine
                   tokens={tokens}
                   saved={saved}

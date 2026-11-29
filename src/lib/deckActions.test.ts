@@ -18,6 +18,9 @@ import {
   matchesDeckQuery,
   readerHref,
   readerJumpFor,
+  returnToScriptHref,
+  reviewCountdown,
+  walkAllSlice,
   cardsForSource,
   reviewHref,
   sourceTitles,
@@ -216,6 +219,69 @@ describe('readerJumpFor', () => {
     )
     expect(jump).toEqual({ scriptId: 'art-room', lineIndex: 1, lemma: '先生' })
     expect(readerHref(jump!)).toBe('/?script=art-room&line=1&lemma=%E5%85%88%E7%94%9F')
+    expect(returnToScriptHref(
+      {
+        scriptTitle: '図工室の窓',
+        sentence: 'まだいるの。先生は、もう職員室に戻ったよ。',
+        lemma: '先生',
+        surface: '先生',
+      },
+      scripts,
+    )).toBe('/?script=art-room&line=1&lemma=%E5%85%88%E7%94%9F')
+  })
+
+  it('stays on review when the manuscript cannot be opened', () => {
+    expect(returnToScriptHref(
+      { scriptTitle: '没有这篇', sentence: '先生。', lemma: '先生', surface: '先生' },
+      scripts,
+    )).toBeNull()
+    expect(returnToScriptHref(
+      { scriptId: 'art-room', scriptTitle: '図工室の窓', sentence: '这句话不在稿子里。', lemma: '不在', surface: '不在' },
+      scripts,
+    )).toBe('/?script=art-room')
+  })
+})
+
+describe('filtered countdown', () => {
+  const now = new Date('2026-04-01T00:00:00.000Z')
+  const soon = new Date(now.getTime() + 10 * 60 * 1000).toISOString()
+  const scripts = [
+    { id: 'art-room', title: '図工室の窓', lines: [{ text: '職員室。' }] },
+    { id: 'paste-1', title: '粘贴文本', lines: [{ text: '朝の駅で手紙を書いた。' }] },
+  ]
+  const art = {
+    id: 'art',
+    deckId: 'shiori',
+    scriptId: 'art-room',
+    scriptTitle: '図工室の窓',
+    suspended: false,
+    fsrs: { due: soon },
+  }
+  const paste = {
+    id: 'paste',
+    deckId: 'shiori',
+    scriptId: 'paste-1',
+    scriptTitle: '朝の駅で手紙を書いた。',
+    suspended: true,
+    fsrs: { due: soon },
+  }
+  const otherDeck = {
+    id: 'other',
+    deckId: 'other',
+    scriptId: 'paste-1',
+    scriptTitle: '朝の駅で手紙を書いた。',
+    suspended: false,
+    fsrs: { due: soon },
+  }
+
+  it('ignores a card that belongs to another manuscript, deck, or the suspended set', () => {
+    const slice = { source: '朝の駅で手紙を書いた。', deckId: 'shiori', scope: 'due' as const }
+    expect(reviewCountdown([art, paste, otherDeck], slice, scripts, now)).toBeNull()
+    const walked = walkAllSlice(slice)
+    expect(walked.source).toBe(slice.source)
+    expect(walked.deckId).toBe(slice.deckId)
+    expect(reviewCountdown([art, paste, otherDeck], walked, scripts, now)).toBeNull()
+    expect(reviewCountdown([art], { source: '図工室の窓', deckId: 'shiori', scope: 'due' }, scripts, now)).toBe('10分后')
   })
 })
 

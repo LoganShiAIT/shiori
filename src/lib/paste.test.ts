@@ -12,6 +12,7 @@ import {
   pasteTabLabel,
   reviewThisScriptHref,
   sourceTabLabel,
+  truncatedTitle,
   restoreReaderPlace,
   scriptHeading,
   scriptTitleFull,
@@ -44,7 +45,9 @@ describe('review sources', () => {
     const titles = orderedSourceTitles([card], samples, pastes)
     expect(titles).toEqual(['図工室の窓', '朝の駅で手紙を書いた。'])
     expect(sourceTabLabel('朝の駅で手紙を書いた。')).toBe('朝の駅で手紙を書い…')
+    expect(truncatedTitle('朝の駅で手紙を書いた。')).toBe('朝の駅で手紙を書いた。')
     expect(sourceTabLabel('図工室の窓')).toBe('図工室の窓')
+    expect(truncatedTitle('図工室の窓')).toBeUndefined()
     expect(reviewThisScriptHref('図工室の窓')).toBe('/review?source=%E5%9B%B3%E5%B7%A5%E5%AE%A4%E3%81%AE%E7%AA%93')
   })
 

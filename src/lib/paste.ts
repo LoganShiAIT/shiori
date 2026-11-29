@@ -55,6 +55,24 @@ export function sourceTabLabel(title: string, max = 10): string {
   return `${chars.slice(0, max - 1).join('')}…`
 }
 
+/** Native tooltip for a label that no longer shows the whole name. */
+export function truncatedTitle(full: string): string | undefined {
+  return sourceTabLabel(full) === full ? undefined : full
+}
+
+export function scriptForCard(
+  card: { scriptId?: string; scriptTitle: string },
+  scripts: { id: string; title: string; lines: { text: string }[] }[],
+): { id: string; title: string; lines: { text: string }[] } | undefined {
+  if (card.scriptId) {
+    const byId = scripts.find((item) => item.id === card.scriptId)
+    if (byId) return byId
+  }
+  const byTitle = scripts.find((item) => item.title === card.scriptTitle)
+  if (byTitle) return byTitle
+  return scripts.find((item) => (item.title === PASTE_TITLE ? scriptTitleFull(item.lines) : item.title) === card.scriptTitle)
+}
+
 export function reviewThisScriptHref(title: string): string {
   return `/review?${new URLSearchParams({ source: title }).toString()}`
 }

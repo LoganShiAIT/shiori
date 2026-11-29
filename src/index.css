@@ -167,6 +167,24 @@ button {
   margin-bottom: 0;
 }
 
+.toc-tabs,
+.toc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 22px;
+  min-width: 0;
+}
+
+.toc-tabs {
+  flex: 1 1 auto;
+}
+
+.toc-actions {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+}
+
 .reader-hint {
   grid-column: 1 / -1;
   margin: 0 0 18px;
@@ -201,6 +219,7 @@ button {
 .toc-btn {
   display: inline-block;
   max-width: 10em;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -215,6 +234,7 @@ button {
 
 .toc-tools {
   display: flex;
+  flex: 0 0 auto;
   gap: 18px;
   margin-left: auto;
 }
@@ -596,6 +616,7 @@ button {
 .source-row .scope-btn {
   display: inline-block;
   max-width: 10em;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1066,6 +1087,10 @@ button {
   .toc-label,
   .toc-tools {
     width: 100%;
+  }
+
+  .toc-actions {
+    flex-wrap: wrap;
   }
 
   .toc-btn,

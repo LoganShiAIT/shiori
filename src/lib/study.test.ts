@@ -6,6 +6,7 @@ import {
   facePlan,
   reviewPhase,
   sessionEndActions,
+  emptyDueCopy,
   soonestDue,
   STUDY_MODE_LABEL,
   type StudyMode,
@@ -111,5 +112,10 @@ describe('soonestDue', () => {
       soonestDue(['2026-03-01T00:00:00.000Z', '2026-04-01T00:10:00.000Z', '2026-04-03T00:00:00.000Z'], now),
     ).toBe('10分后')
     expect(soonestDue(['2026-03-01T00:00:00.000Z'], now)).toBeNull()
+  })
+
+  it('omits the countdown when nothing in the filter is coming due', () => {
+    expect(emptyDueCopy(null)).toBe('这一叠先歇着。')
+    expect(emptyDueCopy('10分后')).toBe('下一张 10分后。')
   })
 })

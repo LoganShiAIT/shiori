@@ -88,3 +88,8 @@ export function soonestDue(dues: string[], now: Date): string | null {
   if (!next) return null
   return `${formatInterval(now, next)}后`
 }
+
+/** Empty due-queue line. A countdown is omitted when this filter has nothing coming due. */
+export function emptyDueCopy(countdown: string | null): string {
+  return countdown ? `下一张 ${countdown}。` : '这一叠先歇着。'
+}

@@ -2,6 +2,8 @@ import { draftWordCard, prefillNewWord, withFirstExample, withNewWordFields, typ
 import { explainLocally } from './explain.ts'
 import { lookupLex } from './dictionary.ts'
 import { formatInterval, isDue } from './interval.ts'
+import { cardInSource, scriptForCard } from './paste.ts'
+import { soonestDue } from './study.ts'
 import type { GradeName } from './schedule.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
@@ -123,12 +125,45 @@ export type ReaderJump = {
   lemma: string
 }
 
+export type ReviewSlice = {
+  source: string | null
+  deckId: string
+  scope: 'due' | 'all'
+  cardIds?: ReadonlySet<string> | null
+}
+
+type SliceCard = Pick<KnowledgeCard, 'id' | 'deckId' | 'scriptId' | 'scriptTitle' | 'examples' | 'suspended'> & {
+  fsrs: { due: string }
+}
+
+/** Cards the countdown and 全部过一遍 may mention. Source, deck, and scope stay put. */
+export function cardsInReview(cards: SliceCard[], slice: ReviewSlice, scripts: ScriptRef[]): SliceCard[] {
+  return cards.filter((card) => {
+    if (slice.deckId !== 'all' && card.deckId !== slice.deckId) return false
+    if (slice.cardIds && !slice.cardIds.has(card.id)) return false
+    if (slice.source && !cardInSource(card, slice.source, scripts)) return false
+    if (card.suspended) return false
+    return true
+  })
+}
+
+/** Widens 到期 to 全部 without leaving the manuscript or the deck. */
+export function walkAllSlice(slice: ReviewSlice): ReviewSlice {
+  return { ...slice, scope: 'all' }
+}
+
+export function reviewCountdown(cards: SliceCard[], slice: ReviewSlice, scripts: ScriptRef[], now: Date): string | null {
+  return soonestDue(
+    cardsInReview(cards, slice, scripts).map((card) => card.fsrs.due),
+    now,
+  )
+}
+
 export function readerJumpFor(
   card: Pick<KnowledgeCard, 'scriptId' | 'scriptTitle' | 'sentence' | 'lemma' | 'surface' | 'lineIndex'>,
   scripts: ScriptRef[],
 ): ReaderJump | null {
-  const script =
-    scripts.find((item) => item.id === card.scriptId) ?? scripts.find((item) => item.title === card.scriptTitle)
+  const script = scriptForCard(card, scripts)
   if (!script) return null
   const needle = card.surface || card.lemma
   const indexed = card.lineIndex
@@ -150,6 +185,18 @@ export function readerHref(jump: ReaderJump): string {
     lemma: jump.lemma,
   })
   return `/?${query.toString()}`
+}
+
+/** Opens the card’s manuscript. Null when that manuscript is not on this machine. */
+export function returnToScriptHref(
+  card: Pick<KnowledgeCard, 'scriptId' | 'scriptTitle' | 'sentence' | 'lemma' | 'surface' | 'lineIndex'>,
+  scripts: ScriptRef[],
+): string | null {
+  const script = scriptForCard(card, scripts)
+  if (!script) return null
+  const jump = readerJumpFor(card, scripts)
+  if (jump) return readerHref(jump)
+  return `/?script=${encodeURIComponent(script.id)}`
 }
 
 export type BatchLine = {

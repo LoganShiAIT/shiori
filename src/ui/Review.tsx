@@ -8,21 +8,23 @@ import {
   liveUndoStack,
   readerHref,
   readerJumpFor,
+  returnToScriptHref,
+  reviewCountdown,
   sameSitting,
   type ScriptRef,
   type StoredSitting,
   type UndoEntry,
 } from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
-import { cardInSource, manuscriptTitle, orderedSourceTitles, sourceLine, sourceTabLabel } from '../lib/paste.ts'
+import { cardInSource, manuscriptTitle, orderedSourceTitles, sourceLine, sourceTabLabel, truncatedTitle } from '../lib/paste.ts'
 import { formatInterval, isSchedulableDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
+  emptyDueCopy,
   emptyTally,
   facePlan,
   reviewPhase,
   sessionEndActions,
-  soonestDue,
   STUDY_MODE_LABEL,
   STUDY_MODES,
   type SessionTally,
@@ -245,10 +247,7 @@ export function Review({ go }: { go: (to: string) => void }) {
         scope,
         index,
       })
-  const nextDue = soonestDue(
-    pool.map((card) => card.fsrs.due),
-    now,
-  )
+  const nextDue = reviewCountdown(library.cards, { source, deckId, scope, cardIds }, catalog, now)
 
   if (!library.ready) {
     return <p className="loading">正在打开书签</p>
@@ -303,7 +302,7 @@ export function Review({ go }: { go: (to: string) => void }) {
               key={title}
               type="button"
               className={source === title ? 'scope-btn is-active' : 'scope-btn'}
-              title={title}
+              title={truncatedTitle(title)}
               onClick={() => setSource(title)}
             >
               {sourceTabLabel(title)}
@@ -349,7 +348,7 @@ export function Review({ go }: { go: (to: string) => void }) {
         <div className="empty-stage">
           <p className="kicker">到期</p>
           <h1 className="empty-title">没有要看的卡片</h1>
-          <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '这一叠先歇着。'}</p>
+          <p className="empty-copy">{emptyDueCopy(nextDue)}</p>
           {undoReady ? (
             <div className="session-actions">
               <button type="button" className="text-btn" onClick={openAll}>
@@ -404,6 +403,10 @@ export function Review({ go }: { go: (to: string) => void }) {
               const jump = readerJumpFor(current, catalog)
               if (jump) go(readerHref(jump))
             }}
+            onReturn={() => {
+              const href = returnToScriptHref(current, catalog)
+              if (href) go(href)
+            }}
             onNextExample={
               nextExampleIndex(current) >= 0
                 ? () => library.selectExample(current.id, nextExampleIndex(current))
@@ -456,6 +459,7 @@ function CardFace({
   tokenizer,
   onReveal,
   onOpenSource,
+  onReturn,
   onNextExample,
   onSuspend,
   scripts,
@@ -466,6 +470,7 @@ function CardFace({
   tokenizer: TokenizerLike | null
   onReveal: () => void
   onOpenSource?: () => void
+  onReturn?: () => void
   onNextExample?: () => void
   onSuspend?: () => void
   scripts: ScriptRef[]
@@ -483,6 +488,7 @@ function CardFace({
     </>
   )
   const sourceJump = readerJumpFor(card, scripts)
+  const returnHref = returnToScriptHref(card, scripts)
   const sentenceNode =
     revealed && tokens.length > 0 ? (
       <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
@@ -522,8 +528,13 @@ function CardFace({
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}
       {meta && <p className="card-meta">{meta}</p>}
-      {(onOpenSource && sourceJump) || onSuspend || !revealed ? (
+      {(onOpenSource && sourceJump) || (onReturn && returnHref) || onSuspend || !revealed ? (
         <div className="card-actions">
+          {onReturn && returnHref && (
+            <button type="button" className="text-btn card-source" onClick={onReturn}>
+              回到此稿
+            </button>
+          )}
           {onOpenSource && sourceJump && (
             <button type="button" className="text-btn card-source" onClick={onOpenSource}>
               查看原句
