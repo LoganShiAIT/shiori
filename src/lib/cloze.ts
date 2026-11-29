@@ -1,4 +1,5 @@
 const KANJI = /[\u3400-\u4dbf\u4e00-\u9fff]/
+const OPENING = new Set(['（', '「', '『', '(', '【', '［', '〈', '《'])
 
 export type ClozeSpan = {
   start: number
@@ -21,7 +22,21 @@ export function clozeSpan(sentence: string, target: { lemma: string; surface?: s
   let end = at + needle.length
   while (start > 0 && isKanji(sentence.charAt(start - 1))) start -= 1
   while (end < sentence.length && isKanji(sentence.charAt(end))) end += 1
-  return { start, end }
+  return absorbStrandedStop(sentence, { start, end })
+}
+
+/**
+ * A blank that is the whole phrase must not leave 。 sitting after it.
+ * 今日は雨。 keeps its period, because the phrase still has words.
+ */
+export function absorbStrandedStop(sentence: string, span: ClozeSpan): ClozeSpan {
+  if (sentence.charAt(span.end) !== '。') return span
+  for (let i = span.start - 1; i >= 0; i -= 1) {
+    const char = sentence.charAt(i)
+    if (char === '。' || char === '！' || char === '？') break
+    if (!OPENING.has(char)) return span
+  }
+  return { start: span.start, end: span.end + 1 }
 }
 
 /** The blanked word is not a readable token. Neighbors stay text. */
