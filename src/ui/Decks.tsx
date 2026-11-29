@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
+import { cardRemovePrompt } from '../lib/cards.ts'
 import { cardsInView, deckRowFinding, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
@@ -27,6 +28,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   }, [library.cards])
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
+  const [confirmCardId, setConfirmCardId] = useState<string | null>(null)
 
   const dueCount = library.cards.filter((card) => isSchedulableDue(card, now)).length
 
@@ -329,10 +331,31 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     >
                       {card.suspended ? '恢复' : '搁置'}
                     </button>
-                    <button type="button" className="text-btn" onClick={() => library.removeCard(card.id)}>
-                      移出
-                    </button>
+                    {confirmCardId !== card.id && (
+                      <button type="button" className="text-btn" onClick={() => setConfirmCardId(card.id)}>
+                        移出
+                      </button>
+                    )}
                   </span>
+                  {confirmCardId === card.id && (
+                    <p className="note-line deck-confirm row-extra">
+                      {cardRemovePrompt(card.lemma)}
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          library.removeCard(card.id)
+                          setConfirmCardId(null)
+                          if (editingId === card.id) setEditingId(null)
+                        }}
+                      >
+                        移出
+                      </button>
+                      <button type="button" className="text-btn" onClick={() => setConfirmCardId(null)}>
+                        取消
+                      </button>
+                    </p>
+                  )}
                   {editingId === card.id && (
                     <div className="row-extra">
                       <CardEdit

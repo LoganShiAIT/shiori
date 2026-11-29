@@ -182,6 +182,17 @@ describe('matchesDeckQuery', () => {
     expect(matchesDeckQuery(card, '职员')).toBe(true)
     expect(matchesDeckQuery(card, '先生')).toBe(false)
   })
+
+  it('narrows the list by lemma, reading, or gloss', () => {
+    const cards = [
+      { id: 'a', deckId: 'shiori', lemma: '傘', reading: 'かさ', meaning: '雨伞' },
+      { id: 'b', deckId: 'shiori', lemma: '雨', reading: 'あめ', meaning: '雨' },
+    ]
+    expect(cardsInView(cards, 'shiori', '傘').map((card) => card.id)).toEqual(['a'])
+    expect(cardsInView(cards, 'shiori', 'あめ').map((card) => card.id)).toEqual(['b'])
+    expect(cardsInView(cards, 'shiori', '雨伞').map((card) => card.id)).toEqual(['a'])
+    expect(cardsInView(cards, 'shiori', '')).toHaveLength(2)
+  })
 })
 
 describe('filtered deck actions', () => {

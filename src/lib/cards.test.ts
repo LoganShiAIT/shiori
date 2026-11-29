@@ -13,6 +13,7 @@ import {
   isSameCard,
   listedExamples,
   prefillNewWord,
+  cardRemovePrompt,
   exampleRemovePrompt,
   removeExample,
   reviewBackNote,
@@ -136,6 +137,13 @@ describe('createKnowledgeCard', () => {
     expect(next.fsrs.reps).toBe(1)
     expect(new Date(next.fsrs.due).getTime()).toBeGreaterThan(now.getTime())
     expect(card.fsrs.reps).toBe(0)
+  })
+})
+
+describe('card removal', () => {
+  it('says the card and its review progress leave the deck', () => {
+    expect(cardRemovePrompt('傘')).toBe('这会从这一叠移出「傘」。复习进度也一起走。')
+    expect(cardRemovePrompt('  ')).toBe('这会从这一叠移出这张卡。复习进度也一起走。')
   })
 })
 

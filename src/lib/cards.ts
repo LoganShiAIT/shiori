@@ -158,6 +158,13 @@ export function selectExample(card: KnowledgeCard, index: number): KnowledgeCard
   }
 }
 
+/** Quiet confirm. The card leaves this deck, and its review progress leaves with it. */
+export function cardRemovePrompt(lemma: string): string {
+  const name = lemma.trim()
+  const which = name ? `「${name}」` : '这张卡'
+  return `这会从这一叠移出${which}。复习进度也一起走。`
+}
+
 /** Null when this is the last sentence: the card stays, and that sentence stays with it. */
 export function exampleRemovePrompt(count: number): string | null {
   if (count <= 1) return null
