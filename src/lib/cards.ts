@@ -130,6 +130,15 @@ export function exampleCountLabel(count: number): string {
   return `${count} 条例句`
 }
 
+export function nextExampleIndex(
+  card: Pick<KnowledgeCard, 'examples' | 'sentence' | 'sentenceReading' | 'speaker'>,
+): number {
+  const examples = listedExamples(card)
+  if (examples.length < 2) return -1
+  const index = examples.findIndex((item) => item.sentence === card.sentence)
+  return (Math.max(index, 0) + 1) % examples.length
+}
+
 export function selectExample(card: KnowledgeCard, index: number): KnowledgeCard {
   const examples = listedExamples(card)
   const chosen = examples[index]

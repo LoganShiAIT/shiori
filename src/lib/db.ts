@@ -59,6 +59,7 @@ export function normalizeStudyMode(value: unknown): StudyMode {
 export interface CardStore {
   load(): Promise<{ decks: Deck[]; cards: KnowledgeCard[]; prefs: ShioriPrefs; scripts: StoredScript[] }>
   saveDeck(deck: Deck): Promise<void>
+  deleteDeck(id: string): Promise<void>
   saveCard(card: KnowledgeCard): Promise<void>
   deleteCard(id: string): Promise<void>
   savePrefs(prefs: ShioriPrefs): Promise<void>
@@ -82,6 +83,9 @@ export function memoryStore(seed = true): CardStore {
     },
     async saveDeck(deck) {
       decks.set(deck.id, deck)
+    },
+    async deleteDeck(id) {
+      decks.delete(id)
     },
     async saveCard(card) {
       cards.set(card.id, card)
@@ -146,6 +150,9 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
       },
       async saveDeck(deck) {
         await db.put('decks', deck)
+      },
+      async deleteDeck(id) {
+        await db.delete('decks', id)
       },
       async saveCard(card) {
         await db.put('cards', card)

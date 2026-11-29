@@ -4,7 +4,10 @@ import {
   applyUndo,
   dueHint,
   glossPrimaryLabel,
+  contentSpots,
   isContentWord,
+  moveSelection,
+  readerKeyAction,
   isMarkedInDeck,
   planBatch,
   canUndo,
@@ -92,6 +95,25 @@ describe('planBatch', () => {
     expect(drafts.map((draft) => draft.lemma)).toEqual(['空'])
     expect(isContentWord(particle)).toBe(false)
     expect(drafts).toHaveLength(1)
+  })
+
+  it('moves across content words and skips particles', () => {
+    const spots = contentSpots([{ tokens: [hoshuu, particle, sora] }, { tokens: [hoshuu] }])
+    expect(spots).toEqual([
+      { line: 0, token: 0 },
+      { line: 0, token: 2 },
+      { line: 1, token: 0 },
+    ])
+    expect(moveSelection(spots, null, 1)).toEqual({ line: 0, token: 0 })
+    expect(moveSelection(spots, { line: 0, token: 0 }, 1)).toEqual({ line: 0, token: 2 })
+    expect(moveSelection(spots, { line: 0, token: 2 }, -1)).toEqual({ line: 0, token: 0 })
+    expect(moveSelection(spots, { line: 0, token: 0 }, -1)).toEqual({ line: 0, token: 0 })
+    expect(readerKeyAction('ArrowRight', false)).toBe('next')
+    expect(readerKeyAction('j', true)).toBe('prev')
+    expect(readerKeyAction('k', false)).toBe('next')
+    expect(readerKeyAction('Enter', false)).toBe('add')
+    expect(readerKeyAction('Enter', true)).toBe('none')
+    expect(readerKeyAction('Escape', false)).toBe('clear')
   })
 })
 

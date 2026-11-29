@@ -28,5 +28,7 @@ describe('toAnkiTsv', () => {
     expect(cells?.[2]).toBe('课外补习')
     expect(cells?.[5]).toBe('学校里的说法')
     expect(cells?.[6]).toBe('朝の駅で手紙を書いた。')
+    expect(toAnkiTsv([])).toContain('#separator:tab')
+    expect(toAnkiTsv([]).endsWith('\n')).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createKnowledgeCard, draftWordCard } from './cards.ts'
-import { createDeckRecord, moveCard, renameDeck } from './deckEdit.ts'
+import { canRemoveDeck, createDeckRecord, deckRemovePrompt, moveCard, removeDeck, renameDeck } from './deckEdit.ts'
 import { defaultDeck } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
@@ -36,5 +36,18 @@ describe('decks', () => {
     expect(moved.deckId).toBe('trip')
     expect(moved.fsrs).toBe(card.fsrs)
     expect(moved.lemma).toBe('手紙')
+  })
+
+  it('will not open a review of an empty deck, and will not remove the last deck', () => {
+    expect(deckRemovePrompt(0)).toBeNull()
+    expect(deckRemovePrompt(3)).toBe('这会移走这一叠里的 3 张。')
+    expect(canRemoveDeck(1)).toBe(false)
+    expect(canRemoveDeck(2)).toBe(true)
+    const home = defaultDeck(now)
+    const trip = createDeckRecord('旅行', [home], now, 'trip')!
+    expect(removeDeck([home], [], home.id)).toBeNull()
+    const removed = removeDeck([home, trip], [{ deckId: home.id }, { deckId: trip.id }], trip.id)
+    expect(removed?.decks.map((deck) => deck.id)).toEqual([home.id])
+    expect(removed?.cards).toEqual([{ deckId: home.id }])
   })
 })

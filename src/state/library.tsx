@@ -13,7 +13,7 @@ import {
   type KnowledgeCard,
 } from '../lib/cards.ts'
 import { mergeBackup, type ShioriBackup } from '../lib/backup.ts'
-import { createDeckRecord, moveCard, renameDeck } from '../lib/deckEdit.ts'
+import { createDeckRecord, moveCard, removeDeck, renameDeck } from '../lib/deckEdit.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
 import type { StoredSitting } from '../lib/deckActions.ts'
 import type { StoredScript } from '../lib/paste.ts'
@@ -39,6 +39,7 @@ type LibraryApi = {
   selectExample: (id: string, index: number) => void
   removeExample: (id: string, index: number) => void
   renameDeck: (id: string, name: string) => Promise<boolean>
+  removeDeck: (id: string) => Promise<boolean>
   moveCard: (id: string, deckId: string) => void
   importBackup: (backup: ShioriBackup) => Promise<void>
   setSitting: (sitting: StoredSitting | null) => void
@@ -122,6 +123,18 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     },
     [decks],
   )
+
+  const removeDeckById = useCallback(async (id: string) => {
+    const next = removeDeck(decks, cardsRef.current, id)
+    if (!next) return false
+    const gone = cardsRef.current.filter((card) => card.deckId === id)
+    setDecks(next.decks)
+    setCards(next.cards)
+    cardsRef.current = next.cards
+    await storeRef.current?.deleteDeck(id)
+    for (const card of gone) await storeRef.current?.deleteCard(card.id)
+    return true
+  }, [decks])
 
   const moveCardTo = useCallback((id: string, deckId: string) => {
     const current = cardsRef.current.find((card) => card.id === id)
@@ -276,6 +289,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       selectExample: chooseExample,
       removeExample: dropExample,
       renameDeck: renameDeckById,
+      removeDeck: removeDeckById,
       moveCard: moveCardTo,
       importBackup: applySnapshot,
       setSitting,
@@ -305,6 +319,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       chooseExample,
       dropExample,
       renameDeckById,
+      removeDeckById,
       moveCardTo,
       applySnapshot,
       setSitting,

@@ -895,6 +895,15 @@ button {
   margin-left: 14px;
 }
 
+.deck-empty,
+.deck-confirm {
+  margin: 0;
+}
+
+.deck-confirm .text-btn {
+  margin-left: 14px;
+}
+
 .example-list {
   margin: 14px 0 0;
 }

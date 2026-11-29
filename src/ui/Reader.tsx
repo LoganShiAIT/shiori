@@ -14,7 +14,7 @@ import {
   type CardEdits,
   type CardExample,
 } from '../lib/cards.ts'
-import { deckWord, dueHint, glossPrimaryLabel, planBatch, savedLemmas } from '../lib/deckActions.ts'
+import { contentSpots, deckWord, dueHint, glossPrimaryLabel, moveSelection, planBatch, readerKeyAction, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
@@ -61,6 +61,7 @@ export function Reader() {
   const [explainLabel, setExplainLabel] = useState<'本地讲解' | '模型讲解'>('本地讲解')
   const [remoteKey, setRemoteKey] = useState('')
   const [editingCard, setEditingCard] = useState(false)
+  const [pendingFields, setPendingFields] = useState<CardEdits | null>(null)
   const places = useRef(new Map<string, ReaderPlace>())
 
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
@@ -304,6 +305,30 @@ export function Reader() {
     }
   }
 
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      const tag = (event.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const action = readerKeyAction(event.key, wordSaved)
+      if (action === 'none') return
+      event.preventDefault()
+      if (action === 'clear') {
+        if (editingCard) setEditingCard(false)
+        else setSelected(null)
+        return
+      }
+      if (action === 'add') {
+        void save('word', pendingFields ?? undefined)
+        return
+      }
+      const spots = contentSpots(analyzed.map((tokens) => ({ tokens })))
+      const next = moveSelection(spots, selected, action === 'next' ? 1 : -1)
+      if (next) setSelected(next)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
   async function collectLine(edits?: CardEdits) {
     const example = currentExample()
     if (!example) return
@@ -533,6 +558,7 @@ export function Reader() {
                   hideCancel
                   ink
                   onSave={(edits) => void save('word', edits)}
+                  onChange={setPendingFields}
                   onCancel={() => undefined}
                   extraLabel={sentenceLabel}
                   onExtra={(edits) => void collectLine(edits)}

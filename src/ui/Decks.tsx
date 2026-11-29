@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { toAnkiTsv, downloadText } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
+import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
 import { deckDueLabel, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
@@ -15,6 +16,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [rename, setRename] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
@@ -208,14 +210,45 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 </p>
               </div>
               <div className="deck-tools">
-                <button type="button" className="text-btn" disabled={!href} onClick={() => href && go(href)}>
-                  复习这一叠
-                </button>
+                {cards.length === 0 ? (
+                  <span className="note-line deck-empty">还没有卡片。</span>
+                ) : (
+                  <button type="button" className="text-btn" disabled={!href} onClick={() => href && go(href)}>
+                    复习这一叠
+                  </button>
+                )}
                 <button type="button" className="text-btn" onClick={() => exportDeck(deck)}>
                   导出
                 </button>
+                {canRemoveDeck(library.decks.length) && (
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => {
+                      const prompt = deckRemovePrompt(library.cards.filter((card) => card.deckId === deck.id).length)
+                      if (!prompt) {
+                        void library.removeDeck(deck.id)
+                        return
+                      }
+                      setConfirmRemoveId(deck.id)
+                    }}
+                  >
+                    移走
+                  </button>
+                )}
               </div>
             </div>
+            {confirmRemoveId === deck.id && (
+              <p className="note-line deck-confirm">
+                {deckRemovePrompt(library.cards.filter((card) => card.deckId === deck.id).length)}
+                <button type="button" className="text-btn" onClick={() => void library.removeDeck(deck.id)}>
+                  移走
+                </button>
+                <button type="button" className="text-btn" onClick={() => setConfirmRemoveId(null)}>
+                  取消
+                </button>
+              </p>
+            )}
             {cards.map((card) => {
               const open = openId === card.id
               return (

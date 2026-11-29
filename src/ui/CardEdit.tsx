@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { editKeyAction, type CardEdits } from '../lib/cards.ts'
 
 export function CardEdit({
   card,
   onSave,
   onCancel,
+  onChange,
   submitLabel = '保存',
   hideCancel = false,
   ink = false,
@@ -14,6 +15,7 @@ export function CardEdit({
   card: { reading: string; meaning: string; note?: string }
   onSave: (edits: CardEdits) => void
   onCancel: () => void
+  onChange?: (edits: CardEdits) => void
   submitLabel?: string
   hideCancel?: boolean
   ink?: boolean
@@ -23,6 +25,10 @@ export function CardEdit({
   const [reading, setReading] = useState(card.reading)
   const [meaning, setMeaning] = useState(card.meaning)
   const [note, setNote] = useState(card.note ?? '')
+
+  useEffect(() => {
+    onChange?.({ reading, meaning, note })
+  }, [reading, meaning, note, onChange])
 
   function reset() {
     setReading(card.reading)

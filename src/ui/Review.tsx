@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
+import { listedExamples, nextExampleIndex, reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
 import { clozeSpan } from '../lib/cloze.ts'
 import {
   applyUndo,
@@ -383,6 +383,11 @@ export function Review({ go }: { go: (to: string) => void }) {
               const jump = readerJumpFor(current, catalog)
               if (jump) go(readerHref(jump))
             }}
+            onNextExample={
+              nextExampleIndex(current) >= 0
+                ? () => library.selectExample(current.id, nextExampleIndex(current))
+                : undefined
+            }
           />
           {revealed && (
             <div className="grades">
@@ -429,6 +434,7 @@ function CardFace({
   tokenizer,
   onReveal,
   onOpenSource,
+  onNextExample,
   scripts,
 }: {
   card: KnowledgeCard
@@ -437,6 +443,7 @@ function CardFace({
   tokenizer: TokenizerLike | null
   onReveal: () => void
   onOpenSource?: () => void
+  onNextExample?: () => void
   scripts: ScriptRef[]
 }) {
   const plan = facePlan(mode, revealed)
@@ -496,6 +503,11 @@ function CardFace({
           {onOpenSource && sourceJump && (
             <button type="button" className="text-btn card-source" onClick={onOpenSource}>
               查看原句
+            </button>
+          )}
+          {revealed && onNextExample && listedExamples(card).length > 1 && (
+            <button type="button" className="text-btn card-source" onClick={onNextExample}>
+              另一例
             </button>
           )}
           {!revealed && (

@@ -9,6 +9,39 @@ export function isContentWord(token: AnalyzedToken): boolean {
   return token.clickable && !SKIP_POS.has(token.pos)
 }
 
+export type WordSpot = { line: number; token: number }
+
+export function contentSpots(lines: { tokens: AnalyzedToken[] }[]): WordSpot[] {
+  const spots: WordSpot[] = []
+  lines.forEach((line, lineIndex) => {
+    line.tokens.forEach((token, tokenIndex) => {
+      if (isContentWord(token)) spots.push({ line: lineIndex, token: tokenIndex })
+    })
+  })
+  return spots
+}
+
+export function moveSelection(spots: WordSpot[], current: WordSpot | null, direction: 1 | -1): WordSpot | null {
+  if (spots.length === 0) return null
+  if (!current) return direction > 0 ? spots[0]! : spots[spots.length - 1]!
+  const index = spots.findIndex((spot) => spot.line === current.line && spot.token === current.token)
+  if (index < 0) return spots[0]!
+  const next = index + direction
+  if (next < 0 || next >= spots.length) return spots[index]!
+  return spots[next]!
+}
+
+export function readerKeyAction(
+  key: string,
+  saved: boolean,
+): 'prev' | 'next' | 'add' | 'clear' | 'none' {
+  if (key === 'ArrowLeft' || key === 'j') return 'prev'
+  if (key === 'ArrowRight' || key === 'k') return 'next'
+  if (key === 'Enter') return saved ? 'none' : 'add'
+  if (key === 'Escape') return 'clear'
+  return 'none'
+}
+
 export function savedLemmas(cards: KnowledgeCard[], deckId: string): Set<string> {
   return new Set(cards.filter((card) => card.deckId === deckId && card.kind === 'word').map((card) => card.lemma))
 }

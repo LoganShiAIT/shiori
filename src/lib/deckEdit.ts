@@ -20,3 +20,25 @@ export function moveCard(card: KnowledgeCard, deckId: string): KnowledgeCard {
   if (card.deckId === deckId) return card
   return { ...card, deckId, fsrs: card.fsrs }
 }
+
+export function canRemoveDeck(deckCount: number): boolean {
+  return deckCount > 1
+}
+
+export function deckRemovePrompt(cardCount: number): string | null {
+  if (cardCount <= 0) return null
+  return `这会移走这一叠里的 ${cardCount} 张。`
+}
+
+export function removeDeck<T extends { id: string }, C extends { deckId: string }>(
+  decks: T[],
+  cards: C[],
+  deckId: string,
+): { decks: T[]; cards: C[] } | null {
+  if (decks.length <= 1) return null
+  if (!decks.some((deck) => deck.id === deckId)) return null
+  return {
+    decks: decks.filter((deck) => deck.id !== deckId),
+    cards: cards.filter((card) => card.deckId !== deckId),
+  }
+}

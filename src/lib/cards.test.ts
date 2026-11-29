@@ -15,6 +15,7 @@ import {
   prefillNewWord,
   removeExample,
   reviewBackNote,
+  nextExampleIndex,
   reviewSentence,
   selectExample,
   withFirstExample,
@@ -220,6 +221,12 @@ describe('examples', () => {
     expect(only.sentence).toBe(sentence)
     expect(listedExamples(only)).toHaveLength(1)
     expect(removeExample(only, 0)).toBe(only)
+    const step = nextExampleIndex(added)
+    expect(step).toBe(0)
+    const shown = selectExample(added, step)
+    expect(reviewSentence(shown)).toBe(sentence)
+    expect(shown.fsrs).toBe(added.fsrs)
+    expect(nextExampleIndex(only)).toBe(-1)
   })
 })
 
