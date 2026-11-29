@@ -4,6 +4,8 @@ export type AnkiRow = {
   meaning: string
   sentence: string
   explanation?: string
+  note?: string
+  source?: string
   deck: string
 }
 
@@ -15,9 +17,9 @@ export function toAnkiTsv(rows: AnkiRow[]): string {
   const header = [
     '#separator:tab',
     '#html:true',
-    '#columns:Front\tReading\tMeaning\tSentence\tExplanation\tDeck\tTags',
-    '#tags column:7',
-    '#deck column:6',
+    '#columns:Front\tReading\tMeaning\tSentence\tExplanation\tNote\tSource\tDeck\tTags',
+    '#tags column:9',
+    '#deck column:8',
   ].join('\n')
   const body = rows
     .map((row) =>
@@ -27,6 +29,8 @@ export function toAnkiTsv(rows: AnkiRow[]): string {
         cell(row.meaning),
         cell(row.sentence),
         cell(row.explanation ?? ''),
+        cell(row.note ?? ''),
+        cell(row.source ?? ''),
         cell(row.deck),
         'shiori',
       ].join('\t'),

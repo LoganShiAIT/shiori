@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
-import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
+import { draftSentenceCard, draftWordCard, isSameCard, prefillNewWord, withNewWordFields, type CardEdits } from '../lib/cards.ts'
 import { deckWord, dueHint, glossPrimaryLabel, planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
@@ -11,7 +11,7 @@ import {
   pasteScriptFrom,
   pasteTabLabel,
   restoreReaderPlace,
-  scriptHeading,
+  scriptTitleFull,
   withReaderPlace,
   type ReaderPlace,
   type StoredScript,
@@ -207,22 +207,31 @@ export function Reader() {
     setBatchNote(added > 0 ? `已加入 ${added} 张` : null)
   }
 
-  async function save(kind: 'word' | 'sentence') {
+  function currentScriptTitle() {
+    if (sample) return sample.title
+    if (savedScript) return scriptTitleFull(savedScript.lines)
+    return PASTE_TITLE
+  }
+
+  async function save(kind: 'word' | 'sentence', edits?: CardEdits) {
     if (!selected || !activeTokens || !activeLine) return
-    const scriptTitle = sample?.title ?? savedScript?.title ?? PASTE_TITLE
+    const scriptTitle = currentScriptTitle()
     const speaker = activeLine.type === 'speech' ? activeLine.speaker : ''
     const card =
       kind === 'word'
-        ? draftWordCard({
-            tokens: activeTokens,
-            index: selected.token,
-            sentence: activeLine.text,
-            speaker,
-            scriptTitle,
-            scriptId: sample?.id ?? savedScript?.id,
-            lineIndex: selected.line,
-            deckId: activeDeckId,
-          })
+        ? withNewWordFields(
+            draftWordCard({
+              tokens: activeTokens,
+              index: selected.token,
+              sentence: activeLine.text,
+              speaker,
+              scriptTitle,
+              scriptId: sample?.id ?? savedScript?.id,
+              lineIndex: selected.line,
+              deckId: activeDeckId,
+            }),
+            edits ?? { reading: '', meaning: '', note: '' },
+          )
         : draftSentenceCard({
             tokens: activeTokens,
             sentence: activeLine.text,
@@ -234,6 +243,7 @@ export function Reader() {
           })
     await library.addCard(card)
     setBatchNote(null)
+    setEditingCard(false)
   }
 
   const entry = activeToken
@@ -264,7 +274,7 @@ export function Reader() {
           tokens: analyzed[index] ?? [],
           sentence: line.text,
           speaker: line.type === 'speech' ? line.speaker : '',
-          scriptTitle: sample?.title ?? savedScript?.title ?? PASTE_TITLE,
+          scriptTitle: sample?.title ?? (savedScript ? scriptTitleFull(savedScript.lines) : PASTE_TITLE),
           scriptId: sample?.id ?? savedScript?.id,
           lineIndex: index,
         })),
@@ -324,7 +334,7 @@ export function Reader() {
       <article className="script">
         <header>
           <h1 className={sample || savedScript ? 'script-title jp' : 'script-title'} lang={sample || savedScript ? 'ja' : undefined}>
-            {sample ? sample.title : savedScript ? scriptHeading(savedScript.lines) : PASTE_TITLE}
+            {sample ? sample.title : savedScript ? scriptTitleFull(savedScript.lines) : PASTE_TITLE}
           </h1>
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
         </header>
@@ -447,14 +457,37 @@ export function Reader() {
                 {activeLine.text}
               </p>
               <p className="explain-body">{shownText}</p>
-              <div className="actions">
-                <button type="button" className="action is-ink" disabled={wordSaved} onClick={() => void save('word')}>
-                  {glossPrimaryLabel(wordSaved)}
-                </button>
-                <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
-                  {sentenceSaved ? '此句已在' : '收入此句'}
-                </button>
-              </div>
+              {!wordSaved && activeToken && (
+                <CardEdit
+                  key={selectionKey}
+                  card={prefillNewWord({
+                    tokenReading: activeToken.reading,
+                    lexiconReading: entry?.reading,
+                    lexiconMeanings: entry?.meanings,
+                    localExplanation,
+                  })}
+                  submitLabel="加入卡片"
+                  hideCancel
+                  ink
+                  onSave={(edits) => void save('word', edits)}
+                  onCancel={() => undefined}
+                  extra={
+                    <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
+                      {sentenceSaved ? '此句已在' : '收入此句'}
+                    </button>
+                  }
+                />
+              )}
+              {wordSaved && (
+                <div className="actions">
+                  <button type="button" className="action is-ink" disabled>
+                    {glossPrimaryLabel(true)}
+                  </button>
+                  <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
+                    {sentenceSaved ? '此句已在' : '收入此句'}
+                  </button>
+                </div>
+              )}
               {savedDue && <p className="due-hint">{savedDue}</p>}
               {wordSaved && savedCard && editingCard && (
                 <CardEdit

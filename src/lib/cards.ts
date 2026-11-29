@@ -76,6 +76,37 @@ export function reviewBackNote(card: { note?: string }, revealed: boolean): stri
   return note || null
 }
 
+/** Fields shown before 加入卡片. Reading comes from the tokenizer; gloss from the lexicon, or the local explanation when the lexicon has none. */
+export function prefillNewWord(input: {
+  tokenReading: string
+  lexiconReading?: string
+  lexiconMeanings?: string[]
+  localExplanation: string
+}): CardEdits {
+  const reading = input.tokenReading.trim() || input.lexiconReading?.trim() || ''
+  const meaning =
+    input.lexiconMeanings && input.lexiconMeanings.length > 0
+      ? input.lexiconMeanings.join('；')
+      : input.localExplanation.trim()
+  return { reading, meaning, note: '' }
+}
+
+export function withNewWordFields(draft: CardDraft, fields: CardEdits): CardDraft {
+  const note = fields.note.trim()
+  return {
+    ...draft,
+    reading: fields.reading.trim() || draft.reading,
+    meaning: fields.meaning.trim() || draft.meaning,
+    note: note || undefined,
+  }
+}
+
+export function editKeyAction(key: string, field: string): 'save' | 'cancel' | 'newline' | 'none' {
+  if (key === 'Escape') return 'cancel'
+  if (key !== 'Enter') return 'none'
+  return field === 'note' ? 'newline' : 'save'
+}
+
 export function withStudyMode(card: KnowledgeCard, mode: StudyMode): KnowledgeCard {
   if (card.mode === mode) return card
   return { ...card, mode }

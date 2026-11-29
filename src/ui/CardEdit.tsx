@@ -1,18 +1,32 @@
-import { useState } from 'react'
-import { type CardEdits } from '../lib/cards.ts'
+import { useState, type ReactNode } from 'react'
+import { editKeyAction, type CardEdits } from '../lib/cards.ts'
 
 export function CardEdit({
   card,
   onSave,
   onCancel,
+  submitLabel = '保存',
+  hideCancel = false,
+  ink = false,
+  extra,
 }: {
   card: { reading: string; meaning: string; note?: string }
   onSave: (edits: CardEdits) => void
   onCancel: () => void
+  submitLabel?: string
+  hideCancel?: boolean
+  ink?: boolean
+  extra?: ReactNode
 }) {
   const [reading, setReading] = useState(card.reading)
   const [meaning, setMeaning] = useState(card.meaning)
   const [note, setNote] = useState(card.note ?? '')
+
+  function reset() {
+    setReading(card.reading)
+    setMeaning(card.meaning)
+    setNote(card.note ?? '')
+  }
 
   return (
     <form
@@ -21,26 +35,60 @@ export function CardEdit({
         event.preventDefault()
         onSave({ reading, meaning, note })
       }}
+      onKeyDown={(event) => {
+        const field = (event.target as HTMLElement).dataset.field ?? ''
+        const action = editKeyAction(event.key, field)
+        if (action === 'cancel') {
+          event.preventDefault()
+          if (hideCancel) reset()
+          else onCancel()
+        }
+        if (action === 'save') {
+          event.preventDefault()
+          onSave({ reading, meaning, note })
+        }
+      }}
     >
       <label>
         读音
-        <input className="quiet-input kana" lang="ja" value={reading} onChange={(event) => setReading(event.target.value)} />
+        <input
+          className="quiet-input kana"
+          lang="ja"
+          data-field="reading"
+          value={reading}
+          onChange={(event) => setReading(event.target.value)}
+        />
       </label>
       <label>
         释义
-        <textarea className="quiet-input" rows={2} value={meaning} onChange={(event) => setMeaning(event.target.value)} />
+        <textarea
+          className="quiet-input"
+          rows={2}
+          data-field="meaning"
+          value={meaning}
+          onChange={(event) => setMeaning(event.target.value)}
+        />
       </label>
       <label>
         笔记
-        <textarea className="quiet-input" rows={2} value={note} onChange={(event) => setNote(event.target.value)} />
+        <textarea
+          className="quiet-input"
+          rows={2}
+          data-field="note"
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+        />
       </label>
-      <span className="edit-actions">
-        <button type="submit" className="text-btn">
-          保存
+      <span className={ink ? 'actions' : 'edit-actions'}>
+        <button type="submit" className={ink ? 'action is-ink' : 'text-btn'}>
+          {submitLabel}
         </button>
-        <button type="button" className="text-btn" onClick={onCancel}>
-          取消
-        </button>
+        {extra}
+        {!hideCancel && (
+          <button type="button" className="text-btn" onClick={onCancel}>
+            取消
+          </button>
+        )}
       </span>
     </form>
   )

@@ -18,17 +18,35 @@ export type StoredScript = {
 
 export type PasteResult = { ok: true; script: StoredScript; note: typeof PASTE_NOTE } | { ok: false; message: string }
 
-export function scriptHeading(lines: { text: string }[]): string {
+export function scriptTitleFull(lines: { text: string }[]): string {
   const text = lines[0]?.text.replace(/^（/, '').replace(/）$/, '').trim()
-  if (!text) return PASTE_TITLE
+  return text || PASTE_TITLE
+}
+
+export function scriptHeading(lines: { text: string }[]): string {
+  const text = scriptTitleFull(lines)
+  if (text === PASTE_TITLE) return text
   const chars = [...text]
   if (chars.length <= 16) return text
   return `${chars.slice(0, 16).join('')}…`
 }
 
-/** Manuscript tab for a stored paste. Always the first line, even when it is the only paste. */
+/** Full first line. The tab clips it with an ellipsis; the page heading keeps this string. */
 export function pasteTabLabel(script: { lines: { text: string }[] }): string {
-  return scriptHeading(script.lines)
+  return scriptTitleFull(script.lines)
+}
+
+export function manuscriptTitle(
+  card: { scriptId?: string; scriptTitle: string },
+  scripts: { id: string; title: string; lines: { text: string }[] }[],
+): string {
+  const found = card.scriptId ? scripts.find((item) => item.id === card.scriptId) : undefined
+  if (found) return found.title === PASTE_TITLE ? scriptTitleFull(found.lines) : found.title
+  return card.scriptTitle
+}
+
+export function sourceLine(title: string, speaker: string): string {
+  return [title, speaker].filter(Boolean).join(' · ')
 }
 
 export type ReaderPlace = {

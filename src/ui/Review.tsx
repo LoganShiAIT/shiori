@@ -14,6 +14,7 @@ import {
   type UndoEntry,
 } from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
+import { manuscriptTitle, sourceLine } from '../lib/paste.ts'
 import { formatInterval, isDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
@@ -292,7 +293,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       <div className="progress-track" aria-hidden="true">
         <span className="progress-fill" style={{ width: `${progress}%` }} />
       </div>
-      <div className="mode-row">
+      {phase !== 'none-due' && <div className="mode-row">
         {STUDY_MODES.map((mode, modeIndex) => (
           <span key={mode} className="mode-slot">
             {modeIndex > 0 && <span className="scope-dot">·</span>}
@@ -308,7 +309,7 @@ export function Review({ go }: { go: (to: string) => void }) {
             </button>
           </span>
         ))}
-      </div>
+      </div>}
       </>
       )}
 
@@ -440,7 +441,7 @@ function CardFace({
 }) {
   const plan = facePlan(mode, revealed)
   const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), card.sentence) : []
-  const meta = [card.scriptTitle, card.speaker].filter(Boolean).join(' · ')
+  const meta = sourceLine(manuscriptTitle(card, scripts), card.speaker)
   const span = card.kind === 'word' ? clozeSpan(card.sentence, { lemma: card.lemma, surface: card.surface }) : null
   const cloze = span && (
     <>

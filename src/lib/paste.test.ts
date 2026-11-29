@@ -5,9 +5,12 @@ import {
   PASTE_TITLE,
   pasteFailureMessage,
   pasteScriptFrom,
+  manuscriptTitle,
   pasteTabLabel,
   restoreReaderPlace,
   scriptHeading,
+  scriptTitleFull,
+  sourceLine,
   withReaderPlace,
 } from './paste.ts'
 
@@ -35,6 +38,22 @@ describe('pasteScriptFrom', () => {
     expect(scriptHeading(result.script.lines)).toBe('まだ、雨が降っている。')
     expect(pasteTabLabel(result.script)).toBe('まだ、雨が降っている。')
     expect(pasteTabLabel(result.script)).not.toBe(PASTE_TITLE)
+  })
+
+  it('shows the paste’s first line as the source, and keeps that full line as the heading', () => {
+    const long = '春：朝の駅で、まだ読んでいない手紙を、ゆっくり書いた。'
+    const result = pasteScriptFrom(long, 'paste-1', now)
+    if (!result.ok) throw new Error('paste failed')
+    expect(scriptTitleFull(result.script.lines)).toBe('朝の駅で、まだ読んでいない手紙を、ゆっくり書いた。')
+    expect(pasteTabLabel(result.script)).toBe(scriptTitleFull(result.script.lines))
+    expect(scriptHeading(result.script.lines).endsWith('…')).toBe(true)
+    expect(
+      manuscriptTitle({ scriptId: 'paste-1', scriptTitle: '粘贴文本' }, [result.script]),
+    ).toBe('朝の駅で、まだ読んでいない手紙を、ゆっくり書いた。')
+    expect(sourceLine('朝の駅で手紙を書いた。', '春')).toBe('朝の駅で手紙を書いた。 · 春')
+    expect(manuscriptTitle({ scriptId: 'art-room', scriptTitle: '図工室の窓' }, [
+      { id: 'art-room', title: '図工室の窓', lines: [{ text: 'まだいるの。' }] },
+    ])).toBe('図工室の窓')
   })
 
   it('restores scroll and the selected word when a manuscript tab is opened again', () => {

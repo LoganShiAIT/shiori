@@ -3,6 +3,7 @@ import { toAnkiTsv, downloadText } from '../lib/anki.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { formatDue, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
+import { manuscriptTitle } from '../lib/paste.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
 
@@ -42,6 +43,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
         meaning: card.meaning,
         sentence: card.sentence,
         explanation: card.explanation,
+        note: card.note,
+        source: manuscriptTitle(card, library.scripts),
         deck: deck.name,
       }))
     if (rows.length === 0) return

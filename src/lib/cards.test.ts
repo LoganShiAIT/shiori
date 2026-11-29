@@ -6,8 +6,11 @@ import {
   createKnowledgeCard,
   draftSentenceCard,
   draftWordCard,
+  editKeyAction,
   isSameCard,
+  prefillNewWord,
   reviewBackNote,
+  withNewWordFields,
   type CardDraft,
 } from './cards.ts'
 import { memoryStore } from './db.ts'
@@ -151,5 +154,46 @@ describe('card edits', () => {
     expect(touched.meaning).not.toBe(card.meaning)
     expect(cardEditDraft(card)).toEqual({ reading: card.reading, meaning: card.meaning, note: '' })
     expect(card.note).toBeUndefined()
+  })
+})
+
+describe('prefillNewWord', () => {
+  it('prefills tokenizer reading and the lexicon gloss', () => {
+    const base = draft()
+    const fields = prefillNewWord({
+      tokenReading: base.reading,
+      lexiconReading: 'ほしゅう',
+      lexiconMeanings: ['课外补习'],
+      localExplanation: '这句更长的讲解。',
+    })
+    expect(fields).toEqual({ reading: 'ほしゅう', meaning: '课外补习', note: '' })
+    const card = withNewWordFields(base, fields)
+    expect(card.reading).toBe(base.reading)
+    expect(card.meaning).toBe(base.meaning)
+    expect(card.note).toBeUndefined()
+  })
+
+  it('uses the local explanation when the lexicon has no gloss', () => {
+    const explanation = '这句里「銀河」读作「ぎんが」，是名词。'
+    expect(
+      prefillNewWord({ tokenReading: 'ぎんが', localExplanation: explanation }),
+    ).toEqual({ reading: 'ぎんが', meaning: explanation, note: '' })
+  })
+
+  it('keeps a custom reading, gloss, and note', () => {
+    const card = withNewWordFields(draft(), { reading: 'てがみ', meaning: '书信', note: '站台上的信' })
+    expect(card.reading).toBe('てがみ')
+    expect(card.meaning).toBe('书信')
+    expect(card.note).toBe('站台上的信')
+  })
+})
+
+describe('editKeyAction', () => {
+  it('saves from reading or gloss, breaks a line in the note, and cancels on escape', () => {
+    expect(editKeyAction('Enter', 'reading')).toBe('save')
+    expect(editKeyAction('Enter', 'meaning')).toBe('save')
+    expect(editKeyAction('Enter', 'note')).toBe('newline')
+    expect(editKeyAction('Escape', 'note')).toBe('cancel')
+    expect(editKeyAction('a', 'reading')).toBe('none')
   })
 })

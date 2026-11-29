@@ -190,6 +190,15 @@ button {
   color: var(--ink-faint);
 }
 
+.toc-btn {
+  display: inline-block;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
 .toc-btn.is-active,
 .text-btn:hover,
 .toc-btn:hover {
