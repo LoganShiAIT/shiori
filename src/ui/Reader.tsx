@@ -5,7 +5,7 @@ import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
 import { planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { parseScript, type ScriptLine } from '../lib/parseScript.ts'
-import { browserClipboard, createExplainer, unimplementedOcr } from '../lib/ports.ts'
+import { browserClipboard, createExplainer } from '../lib/ports.ts'
 import { analyzeLine, posLabel, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -26,7 +26,7 @@ export function Reader() {
   const [pasted, setPasted] = useState<ScriptLine[] | null>(null)
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
+  const [batchNote, setBatchNote] = useState<string | null>(null)
   const [selected, setSelected] = useState<{ line: number; token: number } | null>(null)
   const [deckId, setDeckId] = useState(DEFAULT_DECK_ID)
   const restoredScript = useRef(false)
@@ -76,12 +76,6 @@ export function Reader() {
     }
   }, [selected, activeToken, activeLine, localExplanation])
 
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 2400)
-    return () => window.clearTimeout(timer)
-  }, [toast])
-
   const activeDeckId = library.decks.some((deck) => deck.id === deckId)
     ? deckId
     : (library.decks[0]?.id ?? deckId)
@@ -129,23 +123,13 @@ export function Reader() {
     }
   }
 
-  async function readImage(file: File | undefined) {
-    if (!file) return
-    try {
-      await unimplementedOcr().recognize(file)
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : '图片识别还没有接上。'
-      setNotice(message)
-    }
-  }
-
   async function addBatch() {
     let added = 0
     for (const item of batch) {
       const result = await library.addCard(item)
       if (result === 'added') added += 1
     }
-    setToast(added > 0 ? `已收入 ${added} 张` : '没有新的词')
+    setBatchNote(added > 0 ? `已加入 ${added} 张` : null)
   }
 
   async function save(kind: 'word' | 'sentence') {
@@ -169,9 +153,8 @@ export function Reader() {
             scriptTitle,
             deckId: activeDeckId,
           })
-    const result = await library.addCard(card)
-    const deckName = library.decks.find((deck) => deck.id === activeDeckId)?.name ?? '书签'
-    setToast(result === 'added' ? `已收入「${deckName}」` : `这张已经在「${deckName}」里`)
+    await library.addCard(card)
+    setBatchNote(null)
   }
 
   const entry = activeToken
@@ -236,22 +219,11 @@ export function Reader() {
         <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
           {batch.length > 0 ? `将加入 ${batch.length} 张` : '都已在书签里'}
         </button>
+        {batchNote && <span className="batch-note">{batchNote}</span>}
         <div className="toc-tools">
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
             从剪贴板读入
           </button>
-          <label className="text-btn">
-            从图片识别
-            <input
-              className="file-input"
-              type="file"
-              accept="image/*"
-              onChange={(event) => {
-                void readImage(event.target.files?.[0])
-                event.target.value = ''
-              }}
-            />
-          </label>
         </div>
       </div>
 
@@ -366,7 +338,7 @@ export function Reader() {
               <p className="explain-body">{shownText}</p>
               <div className="actions">
                 <button type="button" className="action is-ink" disabled={wordSaved} onClick={() => void save('word')}>
-                  {wordSaved ? '已在牌组' : '加入卡片'}
+                  {wordSaved ? '已加入' : '加入卡片'}
                 </button>
                 <button type="button" className="action" disabled={sentenceSaved} onClick={() => void save('sentence')}>
                   {sentenceSaved ? '此句已在' : '收入此句'}
@@ -393,11 +365,6 @@ export function Reader() {
         </div>
       </aside>
 
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
     </div>
   )
 }

@@ -301,7 +301,8 @@ button {
 }
 
 .token.is-saved {
-  box-shadow: inset 0 -1px 0 var(--brown);
+  border-bottom: 1px solid var(--brown);
+  padding-bottom: 1px;
 }
 
 .token.is-selected {
@@ -664,6 +665,14 @@ button {
   color: var(--brown);
 }
 
+.session-actions {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 22px;
+  margin-top: 8px;
+}
+
 .undo-row {
   margin: 10px 0 0;
   text-align: center;
@@ -772,9 +781,21 @@ button {
   overflow: hidden;
 }
 
+.row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
 .row-when {
   font-size: 13px;
   color: var(--ink-faint);
+}
+
+.batch-note {
+  font-size: 13px;
+  color: var(--brown);
 }
 
 .row-extra {

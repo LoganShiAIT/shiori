@@ -7,6 +7,7 @@ import {
   emptyTally,
   facePlan,
   reviewPhase,
+  sessionEndActions,
   soonestDue,
   STUDY_MODE_LABEL,
   STUDY_MODES,
@@ -173,17 +174,19 @@ export function Review({ go }: { go: (to: string) => void }) {
     return <p className="loading">正在打开书签</p>
   }
 
+  const endActions = sessionEndActions(undoStack.length > 0)
+
   return (
     <section className="review">
+      {phase !== 'complete' && (
+      <>
       <div className="review-head">
         <p className="progress-count">
-          {phase === 'complete' && sessionTotal > 0
-            ? `${sessionTotal} / ${sessionTotal}`
-            : queue.length > 0 && (sessionTotal > 0 || pool.length > 0)
-              ? scope === 'due'
-                ? `${Math.min(seen + 1, Math.max(sessionTotal, queue.length))} / ${Math.max(sessionTotal, queue.length)}`
-                : `${Math.min(index + 1, queue.length)} / ${queue.length}`
-              : ''}
+          {queue.length > 0 && (sessionTotal > 0 || pool.length > 0)
+            ? scope === 'due'
+              ? `${Math.min(seen + 1, Math.max(sessionTotal, queue.length))} / ${Math.max(sessionTotal, queue.length)}`
+              : `${Math.min(index + 1, queue.length)} / ${queue.length}`
+            : ''}
         </p>
         <div className="scope">
           <button type="button" className={scope === 'due' ? 'scope-btn is-active' : 'scope-btn'} onClick={() => setScope('due')}>
@@ -216,16 +219,18 @@ export function Review({ go }: { go: (to: string) => void }) {
             <button
               type="button"
               className={studyMode === mode ? 'scope-btn is-active' : 'scope-btn'}
-                onClick={() => {
-                  library.setStudyMode(mode)
-                  setRevealed(false)
-                }}
+              onClick={() => {
+                library.setStudyMode(mode)
+                setRevealed(false)
+              }}
             >
               {STUDY_MODE_LABEL[mode]}
             </button>
           </span>
         ))}
       </div>
+      </>
+      )}
 
       {phase === 'no-cards' && (
         <div className="empty-stage">
@@ -258,14 +263,18 @@ export function Review({ go }: { go: (to: string) => void }) {
             重来 {tally.again} · 困难 {tally.hard} · 一般 {tally.good} · 容易 {tally.easy}
           </p>
           <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '书签里没有更后面的安排。'}</p>
-          <button type="button" className="text-btn" onClick={() => go('/')}>
-            回到阅读
-          </button>
-          {undoStack.length > 0 && (
-            <button type="button" className="text-btn" onClick={undoLast}>
-              撤销上一张
-            </button>
-          )}
+          <div className="session-actions">
+            {endActions.map((label) => (
+              <button
+                key={label}
+                type="button"
+                className="text-btn"
+                onClick={label === '回到阅读' ? () => go('/') : undoLast}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

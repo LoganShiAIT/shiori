@@ -113,15 +113,17 @@ export function Decks({ go }: { go: (to: string) => void }) {
                       {card.meaning ? `　${card.meaning.split('\n')[0]}` : ''}
                     </span>
                   </button>
-                  <span className="row-when">{formatDue(card.fsrs.due, now)}</span>
+                  <span className="row-side">
+                    <span className="row-when">{formatDue(card.fsrs.due, now)}</span>
+                    <button type="button" className="text-btn" onClick={() => library.removeCard(card.id)}>
+                      移出
+                    </button>
+                  </span>
                   {open && (
                     <div className="row-extra">
                       <p className="row-sentence jp" lang="ja">
                         {card.sentence}
                       </p>
-                      <button type="button" className="text-btn" onClick={() => library.removeCard(card.id)}>
-                        移出
-                      </button>
                     </div>
                   )}
                 </div>

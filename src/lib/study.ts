@@ -75,6 +75,10 @@ export function emptyTally(): SessionTally {
   return { reviewed: 0, again: 0, hard: 0, good: 0, easy: 0 }
 }
 
+export function sessionEndActions(canUndo: boolean): readonly ['回到阅读'] | readonly ['回到阅读', '撤销上一张'] {
+  return canUndo ? ['回到阅读', '撤销上一张'] : ['回到阅读']
+}
+
 export function soonestDue(dues: string[], now: Date): string | null {
   const future = dues
     .map((due) => new Date(due))

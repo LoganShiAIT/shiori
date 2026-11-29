@@ -5,6 +5,7 @@ import {
   DEFAULT_STUDY_MODE,
   facePlan,
   reviewPhase,
+  sessionEndActions,
   soonestDue,
   STUDY_MODE_LABEL,
   type StudyMode,
@@ -88,6 +89,18 @@ describe('reviewPhase', () => {
     expect(reviewPhase({ poolCount: 4, queueCount: 0, seen: 3, scope: 'due', index: 0 })).toBe('complete')
     expect(reviewPhase({ poolCount: 4, queueCount: 4, seen: 4, scope: 'all', index: 4 })).toBe('complete')
     expect(reviewPhase({ poolCount: 4, queueCount: 4, seen: 1, scope: 'all', index: 1 })).toBe('card')
+  })
+})
+
+describe('sessionEndActions', () => {
+  it('keeps the two end-of-session actions as separate labels', () => {
+    const actions = sessionEndActions(true)
+    expect(actions).toEqual(['回到阅读', '撤销上一张'])
+    expect(actions).toHaveLength(2)
+    expect(actions.join(' · ')).toBe('回到阅读 · 撤销上一张')
+    expect(actions.join('')).toBe('回到阅读撤销上一张')
+    expect(actions.join(' · ')).not.toBe(actions.join(''))
+    expect(sessionEndActions(false)).toEqual(['回到阅读'])
   })
 })
 
