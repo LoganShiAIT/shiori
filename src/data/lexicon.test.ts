@@ -40,6 +40,12 @@ describe('sample lexicon', () => {
     expect(glossAt('濡れた傘を畳んでいる。', '傘')).toEqual({ reading: 'かさ', gloss: '伞' })
     expect(glossAt('バス停の屋根の下で。', 'バス停')).toEqual({ reading: 'ばすてい', gloss: '公共汽车站' })
     expect(glossAt('そうなんだ。', 'ん')).toEqual({ reading: 'ん', gloss: '说明语气' })
+    expect(glossAt('うん。一緒にいよう。', '一緒')).toEqual({ reading: 'いっしょ', gloss: '一起' })
+    expect(glossAt('色を足すのは、失敗がこわいんだ。', '失敗')).toEqual({ reading: 'しっぱい', gloss: '失败' })
+    expect(glossAt('色を足すのは、失敗がこわいんだ。', '足す')).toEqual({ reading: 'たす', gloss: '添加' })
+    expect(glossAt('紙はもう一枚ある。', '枚')).toEqual({ reading: 'まい', gloss: '张' })
+    expect(glossAt('今日の補習、サボるつもりだったんだけど。', '補習')).toEqual({ reading: 'ほしゅう', gloss: '课外补习' })
+    expect(glossAt('この絵が乾くまで、ここにいよ。', '乾く')).toEqual({ reading: 'かわく', gloss: '变干' })
   })
 
   it('does not leave a content word as raw tokenizer output', () => {

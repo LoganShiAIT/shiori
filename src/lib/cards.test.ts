@@ -159,6 +159,18 @@ describe('card edits', () => {
     expect(loaded.cards[0]?.fsrs).toEqual(card.fsrs)
   })
 
+  it('keeps a later edit of reading, gloss, and note on the review back', () => {
+    const card = createKnowledgeCard(draft(), now, 'card-1')
+    const saved = applyCardEdits(card, { reading: 'いっしょ', meaning: '一起', note: '两个人留下来' })
+    const edited = applyCardEdits(saved, { reading: 'いっしょ', meaning: '一块儿', note: '留在图工室' })
+    expect(edited.reading).toBe('いっしょ')
+    expect(edited.meaning).toBe('一块儿')
+    expect(edited.note).toBe('留在图工室')
+    expect(edited.fsrs).toBe(card.fsrs)
+    expect(reviewBackNote(edited, true)).toBe('留在图工室')
+    expect(reviewBackNote(edited, false)).toBeNull()
+  })
+
   it('cancel keeps the card as it was', () => {
     const card = createKnowledgeCard(draft(), now, 'card-1')
     const draftEdits = cardEditDraft(card)
