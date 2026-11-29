@@ -4,19 +4,17 @@ import { clozeSpan } from '../lib/cloze.ts'
 import {
   applyUndo,
   canUndo,
-  cardsForSource,
   dueTodayLabel,
   liveUndoStack,
   readerHref,
   readerJumpFor,
   sameSitting,
-  sourceTitles,
   type ScriptRef,
   type StoredSitting,
   type UndoEntry,
 } from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
-import { manuscriptTitle, sourceLine } from '../lib/paste.ts'
+import { cardInSource, manuscriptTitle, orderedSourceTitles, sourceLine, sourceTabLabel } from '../lib/paste.ts'
 import { formatInterval, isSchedulableDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
@@ -47,7 +45,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const { tokenizer } = useTokenizer()
   const [scope, setScope] = useState<Scope>('due')
   const [deckId, setDeckId] = useState(() => new URLSearchParams(window.location.search).get('deck') || 'all')
-  const [source, setSource] = useState<string | null>(null)
+  const [source, setSource] = useState<string | null>(() => new URLSearchParams(window.location.search).get('source'))
   const [cardIds] = useState(() => {
     const raw = new URLSearchParams(window.location.search).get('cards')
     if (!raw) return null as Set<string> | null
@@ -81,17 +79,13 @@ export function Review({ go }: { go: (to: string) => void }) {
     [library.scripts],
   )
   const filterKey = cardIds ? [...cardIds].sort().join(',') : ''
-  const titleOf = (card: KnowledgeCard) => manuscriptTitle(card, catalog)
-  const sources = sourceTitles(library.cards, titleOf)
-  const pool = cardsForSource(
-    library.cards.filter((card) => {
-      if (deckId !== 'all' && card.deckId !== deckId) return false
-      if (cardIds && !cardIds.has(card.id)) return false
-      return true
-    }),
-    source,
-    titleOf,
-  )
+  const sources = orderedSourceTitles(library.cards, SAMPLES, library.scripts)
+  const inView = (card: KnowledgeCard) => !source || cardInSource(card, source, catalog)
+  const pool = library.cards.filter((card) => {
+    if (deckId !== 'all' && card.deckId !== deckId) return false
+    if (cardIds && !cardIds.has(card.id)) return false
+    return inView(card)
+  })
   const sessionKey = `${scope}:${deckId}:${filterKey}:${source ?? ''}:${library.ready}`
 
   useEffect(() => {
@@ -102,15 +96,11 @@ export function Review({ go }: { go: (to: string) => void }) {
   useEffect(() => {
     if (!library.ready) return
     const stamp = new Date()
-    const rows = cardsForSource(
-      cardsRef.current.filter((card) => {
-        if (deckId !== 'all' && card.deckId !== deckId) return false
-        if (cardIds && !cardIds.has(card.id)) return false
-        return true
-      }),
-      source,
-      (card) => manuscriptTitle(card, catalog),
-    )
+    const rows = cardsRef.current.filter((card) => {
+      if (deckId !== 'all' && card.deckId !== deckId) return false
+      if (cardIds && !cardIds.has(card.id)) return false
+      return !source || cardInSource(card, source, catalog)
+    })
     const dueNow = rows.filter((card) => isSchedulableDue(card, stamp)).length
     setAnchor(stamp.getTime())
     setSessionTotal(scope === 'due' ? dueNow : rows.length)
@@ -313,9 +303,10 @@ export function Review({ go }: { go: (to: string) => void }) {
               key={title}
               type="button"
               className={source === title ? 'scope-btn is-active' : 'scope-btn'}
+              title={title}
               onClick={() => setSource(title)}
             >
-              {title}
+              {sourceTabLabel(title)}
             </button>
           ))}
         </div>

@@ -60,7 +60,7 @@ export default function App() {
         <p className="memory-note">这次没能写进浏览器存储。刷新之后，新做的卡片会消失。</p>
       )}
       <main>
-        {screen === 'read' && <Reader />}
+        {screen === 'read' && <Reader go={go} />}
         {screen === 'review' && <Review go={go} />}
         {screen === 'decks' && <Decks go={go} />}
       </main>

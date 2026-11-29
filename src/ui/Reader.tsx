@@ -24,6 +24,7 @@ import {
   pasteScriptFrom,
   pasteTabLabel,
   restoreReaderPlace,
+  reviewThisScriptHref,
   scriptTitleFull,
   withReaderPlace,
   type ReaderPlace,
@@ -44,7 +45,7 @@ function lineText(line: ScriptLine): string {
   return line.text
 }
 
-export function Reader() {
+export function Reader({ go }: { go: (to: string) => void }) {
   const library = useLibrary()
   const { tokenizer, error } = useTokenizer()
   const [source, setSource] = useState<SourceId>(SAMPLES[0]?.id ?? 'paste')
@@ -371,6 +372,11 @@ export function Reader() {
         >
           {PASTE_TITLE}
         </button>
+        {(sample || savedScript) && (
+          <button type="button" className="text-btn" onClick={() => go(reviewThisScriptHref(currentScriptTitle()))}>
+            复习此稿
+          </button>
+        )}
         <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
           {batchLabel(batch.length, library.decks.find((deck) => deck.id === activeDeckId)?.name ?? '书签')}
         </button>

@@ -49,6 +49,68 @@ export function sourceLine(title: string, speaker: string): string {
   return [title, speaker].filter(Boolean).join(' · ')
 }
 
+export function sourceTabLabel(title: string, max = 10): string {
+  const chars = [...title]
+  if (chars.length <= max) return title
+  return `${chars.slice(0, max - 1).join('')}…`
+}
+
+export function reviewThisScriptHref(title: string): string {
+  return `/review?${new URLSearchParams({ source: title }).toString()}`
+}
+
+export function cardSourceTitles(
+  card: { scriptId?: string; scriptTitle: string; examples?: { scriptId?: string; scriptTitle?: string }[] },
+  scripts: { id: string; title: string; lines?: { text: string }[] }[],
+): string[] {
+  const titles: string[] = []
+  const add = (title: string | undefined) => {
+    if (title && !titles.includes(title)) titles.push(title)
+  }
+  const resolve = (id?: string, fallback?: string) => {
+    const found = id ? scripts.find((item) => item.id === id) : undefined
+    if (!found) {
+      add(fallback)
+      return
+    }
+    add(found.title === PASTE_TITLE ? scriptTitleFull(found.lines ?? []) : found.title)
+  }
+  resolve(card.scriptId, card.scriptTitle)
+  for (const example of card.examples ?? []) resolve(example.scriptId, example.scriptTitle)
+  return titles
+}
+
+export function orderedSourceTitles(
+  cards: { scriptId?: string; scriptTitle: string; examples?: { scriptId?: string; scriptTitle?: string }[] }[],
+  samples: { id: string; title: string }[],
+  pastes: { id: string; title: string; lines: { text: string }[] }[],
+): string[] {
+  const scripts = [...samples, ...pastes]
+  const used = new Set(cards.flatMap((card) => cardSourceTitles(card, scripts)))
+  const ordered: string[] = []
+  for (const sample of samples) {
+    if (used.has(sample.title)) ordered.push(sample.title)
+  }
+  for (const paste of pastes) {
+    const title = paste.title === PASTE_TITLE ? scriptTitleFull(paste.lines) : paste.title
+    if (used.has(title) && !ordered.includes(title)) ordered.push(title)
+  }
+  for (const card of cards) {
+    for (const title of cardSourceTitles(card, scripts)) {
+      if (!ordered.includes(title)) ordered.push(title)
+    }
+  }
+  return ordered
+}
+
+export function cardInSource(
+  card: { scriptId?: string; scriptTitle: string; examples?: { scriptId?: string; scriptTitle?: string }[] },
+  source: string,
+  scripts: { id: string; title: string; lines?: { text: string }[] }[],
+): boolean {
+  return cardSourceTitles(card, scripts).includes(source)
+}
+
 export type ReaderPlace = {
   scroll: number
   selected: { line: number; token: number } | null

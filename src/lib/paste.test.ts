@@ -5,14 +5,74 @@ import {
   PASTE_TITLE,
   pasteFailureMessage,
   pasteScriptFrom,
+  cardInSource,
+  cardSourceTitles,
   manuscriptTitle,
+  orderedSourceTitles,
   pasteTabLabel,
+  reviewThisScriptHref,
+  sourceTabLabel,
   restoreReaderPlace,
   scriptHeading,
   scriptTitleFull,
   sourceLine,
   withReaderPlace,
 } from './paste.ts'
+
+describe('review sources', () => {
+  const samples = [
+    { id: 'art-room', title: '図工室の窓' },
+    { id: 'last-train', title: '終電のホーム' },
+  ]
+  const pastes = [
+    {
+      id: 'paste-1',
+      title: '粘贴文本',
+      lines: [{ text: '朝の駅で手紙を書いた。' }],
+    },
+  ]
+  const card = {
+    scriptId: 'art-room',
+    scriptTitle: '図工室の窓',
+    examples: [
+      { sentence: '職員室。', scriptId: 'art-room', scriptTitle: '図工室の窓' },
+      { sentence: '手紙を書いた。', scriptId: 'paste-1', scriptTitle: '朝の駅で手紙を書いた。' },
+    ],
+  }
+
+  it('keeps sample order, then pastes, and truncates a long title', () => {
+    const titles = orderedSourceTitles([card], samples, pastes)
+    expect(titles).toEqual(['図工室の窓', '朝の駅で手紙を書いた。'])
+    expect(sourceTabLabel('朝の駅で手紙を書いた。')).toBe('朝の駅で手紙を書い…')
+    expect(sourceTabLabel('図工室の窓')).toBe('図工室の窓')
+    expect(reviewThisScriptHref('図工室の窓')).toBe('/review?source=%E5%9B%B3%E5%B7%A5%E5%AE%A4%E3%81%AE%E7%AA%93')
+  })
+
+  it('counts a card toward every manuscript its examples come from', () => {
+    expect(cardSourceTitles(card, [...samples, ...pastes])).toEqual(['図工室の窓', '朝の駅で手紙を書いた。'])
+    expect(cardInSource(card, '図工室の窓', [...samples, ...pastes])).toBe(true)
+    expect(cardInSource(card, '朝の駅で手紙を書いた。', [...samples, ...pastes])).toBe(true)
+    expect(cardInSource(card, '終電のホーム', [...samples, ...pastes])).toBe(false)
+  })
+
+  it('keeps reading-tab order even when cards were saved the other way around', () => {
+    const titles = orderedSourceTitles(
+      [
+        { scriptId: 'paste-1', scriptTitle: '粘贴文本' },
+        { scriptId: 'last-train', scriptTitle: '終電のホーム' },
+        card,
+        { scriptTitle: '导入的句子' },
+      ],
+      samples,
+      pastes,
+    )
+    expect(titles).toEqual(['図工室の窓', '終電のホーム', '朝の駅で手紙を書いた。', '导入的句子'])
+    expect(reviewThisScriptHref('朝の駅で手紙を書いた。')).toBe(
+      `/review?source=${encodeURIComponent('朝の駅で手紙を書いた。')}`,
+    )
+    expect(sourceTabLabel('朝の駅で手紙を書いた。')).not.toBe('朝の駅で手紙を書いた。')
+  })
+})
 
 describe('pasteScriptFrom', () => {
   const now = new Date('2026-04-01T00:00:00.000Z')
