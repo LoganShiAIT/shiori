@@ -76,6 +76,43 @@ function withLexiconReading(token: AnalyzedToken): AnalyzedToken {
   return { ...token, reading: entry.reading, segments: alignFurigana(token.surface, entry.reading) }
 }
 
+const MINUTE_COUNTER: Record<string, string> = {
+  一: 'いっぷん',
+  二: 'にふん',
+  三: 'さんぷん',
+  四: 'よんぷん',
+  五: 'ごふん',
+  六: 'ろっぷん',
+  七: 'ななふん',
+  八: 'はっぷん',
+  九: 'きゅうふん',
+  十: 'じゅっぷん',
+}
+
+/** 十+分 after あと is ten minutes. A single 十分 meaning 足够 stays じゅうぶん. */
+function isMinuteCount(token: AnalyzedToken, next: AnalyzedToken | undefined): boolean {
+  if (!next || next.surface !== '分' || token.posDetail !== '数') return false
+  if (next.posDetail !== '接尾' && next.reading !== 'ふん' && next.reading !== 'ぷん') return false
+  return Boolean(MINUTE_COUNTER[token.surface])
+}
+
+function minuteToken(token: AnalyzedToken): AnalyzedToken {
+  const surface = `${token.surface}分`
+  const reading = MINUTE_COUNTER[token.surface] ?? 'ふん'
+  return {
+    ...token,
+    surface,
+    lemma: surface,
+    reading,
+    pos: '名詞',
+    posDetail: '接尾',
+    conjugatedType: '*',
+    conjugatedForm: '*',
+    segments: alignFurigana(surface, reading),
+    clickable: true,
+  }
+}
+
 /** 二人は counts people (ふたり). 二人前 stays ににん, and 二階 stays にかい. */
 function isPeoplePair(token: AnalyzedToken, next: AnalyzedToken | undefined, after: AnalyzedToken | undefined): boolean {
   if (token.surface !== '二' || next?.surface !== '人') return false
@@ -108,6 +145,11 @@ export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
     const next = tokens[index + 1]
     if (isPeoplePair(token, next, tokens[index + 2])) {
       out.push(withLexiconReading(peoplePair(token)))
+      index += 1
+      continue
+    }
+    if (isMinuteCount(token, next)) {
+      out.push(withLexiconReading(minuteToken(token)))
       index += 1
       continue
     }

@@ -57,6 +57,28 @@ describe('sample lexicon', () => {
     expect(gate?.reading).toBe('いりぐち')
   })
 
+  it('reads あと十分 as ten minutes, and leaves 十分 meaning enough', () => {
+    const line = 'あと十分。時計を見て。'
+    const minutes = analyzeLine(tokenize, line).find((token) => token.surface === '十分')
+    expect(minutes?.reading).toBe('じゅっぷん')
+    expect(minutes?.segments.map((segment) => segment.ruby).filter(Boolean)).toEqual(['じゅっぷん'])
+    const enough = analyzeLine(tokenize, 'これで十分だ。').find((token) => token.surface === '十分')
+    expect(enough?.reading).toBe('じゅうぶん')
+    expect(enough?.reading).not.toBe('じゅっぷん')
+    expect(analyzeLine(tokenize, '一分待って。').find((token) => token.surface === '一分')?.reading).toBe('いっぷん')
+    expect(analyzeLine(tokenize, '三分だけ。').find((token) => token.surface === '三分')?.reading).toBe('さんぷん')
+    expect(analyzeLine(tokenize, '五分前。').find((token) => token.surface === '五分')?.reading).toBe('ごふん')
+    const share = analyzeLine(tokenize, '自分の分。').find((token) => token.surface === '分')
+    expect(share?.reading).not.toBe('じゅっぷん')
+    for (const sample of SAMPLES) {
+      for (const row of sample.lines) {
+        if (!row.text.includes('十分')) continue
+        const found = analyzeLine(tokenize, row.text).find((token) => token.surface === '十分')
+        expect(found?.reading).toBe('じゅっぷん')
+      }
+    }
+  })
+
   it('reads 二人 as ふたり when the sentence is counting people', () => {
     const line = '二人は濡れた傘を畳んでいる。'
     const pair = analyzeLine(tokenize, line).find((token) => token.surface === '二人')
