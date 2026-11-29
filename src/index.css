@@ -1017,6 +1017,10 @@ button {
   margin: 0;
 }
 
+.script .deck-confirm {
+  margin: 0 0 22px;
+}
+
 .deck-confirm .text-btn {
   margin-left: 14px;
 }

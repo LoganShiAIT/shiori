@@ -84,6 +84,18 @@ export function reviewThisScriptHref(title: string): string {
   return `/review?${new URLSearchParams({ source: title }).toString()}`
 }
 
+/** 改原文 updates the open paste. The new-paste composer never reuses that id. */
+export function editingPasteId(isNewComposer: boolean, editing: boolean, savedId?: string): string | undefined {
+  if (isNewComposer || !editing || !savedId) return undefined
+  return savedId
+}
+
+/** Quiet confirm. The manuscript goes; the cards and their schedule stay under this title. */
+export function scriptRemovePrompt(title: string): string {
+  const name = title.trim() || PASTE_TITLE
+  return `这会移出这一篇。卡片还在，仍可按「${name}」复习。`
+}
+
 export function cardSourceTitles(
   card: { scriptId?: string; scriptTitle: string; examples?: { scriptId?: string; scriptTitle?: string }[] },
   scripts: { id: string; title: string; lines?: { text: string }[] }[],

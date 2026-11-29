@@ -24,10 +24,12 @@ import {
   PASTE_TITLE,
   pasteFailureMessage,
   pasteScriptFrom,
+  editingPasteId,
   pasteTabLabel,
   restoreReaderPlace,
   reviewThisScriptHref,
   scriptDisplayTitle,
+  scriptRemovePrompt,
   scriptTitleFull,
   sourceTabLabel,
   truncatedTitle,
@@ -74,6 +76,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [editingCard, setEditingCard] = useState(false)
   const [pendingFields, setPendingFields] = useState<CardEdits | null>(null)
   const [dropExample, setDropExample] = useState<number | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
   const places = useRef(new Map<string, ReaderPlace>())
 
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
@@ -240,6 +243,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
     setNotice(null)
     setEditingCard(false)
     if (next !== source) setPasteNote(null)
+    setConfirmRemove(false)
+    if (next === 'paste') setEditing(false)
     if (next !== 'paste') {
       setEditing(false)
       library.setLastScriptId(next)
@@ -258,6 +263,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
     setEditing(false)
     setEditingCard(false)
     if (library.lastScriptId === id) library.setLastScriptId(null)
+    setConfirmRemove(false)
   }
 
   function acceptPaste(text: string, id: string = crypto.randomUUID()) {
@@ -547,7 +553,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
             <button
               type="button"
               className="action is-ink"
-              onClick={() => acceptPaste(draft, editing && savedScript ? savedScript.id : crypto.randomUUID())}
+              onClick={() =>
+                acceptPaste(draft, editingPasteId(source === 'paste', editing, savedScript?.id) ?? crypto.randomUUID())
+              }
             >
               读这段
             </button>
@@ -567,8 +575,21 @@ export function Reader({ go }: { go: (to: string) => void }) {
             >
               改原文
             </button>
+            {!confirmRemove && (
+              <button type="button" className="text-btn" onClick={() => setConfirmRemove(true)}>
+                移出
+              </button>
+            )}
+          </p>
+        )}
+        {savedScript && !editing && confirmRemove && (
+          <p className="note-line deck-confirm">
+            {scriptRemovePrompt(scriptDisplayTitle(savedScript))}
             <button type="button" className="text-btn" onClick={() => removePaste(savedScript.id)}>
               移出
+            </button>
+            <button type="button" className="text-btn" onClick={() => setConfirmRemove(false)}>
+              取消
             </button>
           </p>
         )}

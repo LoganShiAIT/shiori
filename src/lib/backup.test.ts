@@ -103,6 +103,55 @@ describe('backup', () => {
     expect(merged.prefs.studyMode).toBe('gloss')
   })
 
+  it('brings back titled pastes and an edited gloss through export and 读入', () => {
+    const edited = card('傘', deck.id, 2, '留在图工室')
+    edited.meaning = '一块儿'
+    const file = exportBackup(
+      {
+        decks: [deck],
+        cards: [edited],
+        scripts: [
+          {
+            id: 'paste-rain',
+            title: '雨停了',
+            titleZh: '雨停了',
+            blurb: '',
+            lines: [
+              { type: 'speech', speaker: '春', text: '雨が止んだ。' },
+              { type: 'speech', speaker: '透', text: '傘を閉じよう。' },
+            ],
+            sourceText: '春：雨が止んだ。\n透：傘を閉じよう。',
+            createdAt: now.toISOString(),
+          },
+          {
+            id: 'paste-tea',
+            title: '冷茶',
+            titleZh: '冷茶',
+            blurb: '',
+            lines: [
+              { type: 'speech', speaker: '春', text: 'お茶が冷めた。' },
+              { type: 'speech', speaker: '透', text: 'もう一杯、淹れよう。' },
+            ],
+            sourceText: '春：お茶が冷めた。\n透：もう一杯、淹れよう。',
+            createdAt: now.toISOString(),
+          },
+        ],
+        prefs: defaultPrefs(),
+      },
+      now,
+    )
+    const parsed = parseBackup(JSON.stringify(file))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    const merged = mergeBackup({ decks: [deck], cards: [], scripts: [], prefs: defaultPrefs() }, parsed.backup)
+    expect(merged.scripts.map((item) => item.title)).toEqual(['雨停了', '冷茶'])
+    expect(merged.scripts[0]?.sourceText).toContain('雨が止んだ')
+    expect(merged.scripts[1]?.sourceText).toContain('冷めた')
+    expect(merged.cards[0]?.meaning).toBe('一块儿')
+    expect(merged.cards[0]?.note).toBe('留在图工室')
+    expect(merged.cards[0]?.fsrs.reps).toBe(2)
+  })
+
   it('names an empty file, a non-JSON file, and a file without the library', () => {
     const empty = parseBackup('  ')
     const broken = parseBackup('hello')

@@ -9,8 +9,10 @@ import {
   cardSourceTitles,
   manuscriptTitle,
   orderedSourceTitles,
+  editingPasteId,
   pasteTabLabel,
   reviewThisScriptHref,
+  scriptRemovePrompt,
   sourceTabLabel,
   truncatedTitle,
   restoreReaderPlace,
@@ -154,6 +156,46 @@ describe('pasteScriptFrom', () => {
     if (!blank.ok) throw new Error('paste failed')
     expect(blank.script.title).toBe(PASTE_TITLE)
     expect(scriptDisplayTitle(blank.script)).toBe('雨が止んだ。')
+  })
+
+  it('keeps two titled pastes apart, including after one manuscript is removed', () => {
+    const rain = pasteScriptFrom('春：雨が止んだ。\n透：傘を閉じよう。', 'paste-rain', now, '雨停了')
+    const tea = pasteScriptFrom('春：お茶が冷めた。\n透：もう一杯、淹れよう。', 'paste-tea', now, '冷茶')
+    if (!rain.ok || !tea.ok) throw new Error('paste failed')
+    expect(editingPasteId(true, true, rain.script.id)).toBeUndefined()
+    expect(editingPasteId(false, true, rain.script.id)).toBe('paste-rain')
+    expect(editingPasteId(false, false, rain.script.id)).toBeUndefined()
+    const scripts = [rain.script, tea.script]
+    expect(scripts.map((item) => pasteTabLabel(item))).toEqual(['雨停了', '冷茶'])
+    const umbrella = {
+      scriptId: 'paste-rain',
+      scriptTitle: '雨停了',
+      sentence: '傘を閉じよう。',
+      lemma: '傘',
+      surface: '傘',
+      lineIndex: 1,
+      fsrs: { reps: 4 },
+    }
+    const cup = {
+      scriptId: 'paste-tea',
+      scriptTitle: '冷茶',
+      sentence: 'お茶が冷めた。',
+      lemma: 'お茶',
+      surface: 'お茶',
+      lineIndex: 0,
+    }
+    expect(cardInSource(umbrella, '雨停了', scripts)).toBe(true)
+    expect(cardInSource(umbrella, '冷茶', scripts)).toBe(false)
+    expect(cardInSource(cup, '冷茶', scripts)).toBe(true)
+    expect(orderedSourceTitles([umbrella, cup], [], scripts)).toEqual(['雨停了', '冷茶'])
+    expect(reviewThisScriptHref('冷茶')).not.toBe(reviewThisScriptHref('雨停了'))
+    expect(scriptRemovePrompt('冷茶')).toBe('这会移出这一篇。卡片还在，仍可按「冷茶」复习。')
+    const kept = scripts.filter((item) => item.id !== 'paste-tea')
+    expect(kept.map((item) => item.title)).toEqual(['雨停了'])
+    expect(cardInSource(cup, '冷茶', kept)).toBe(true)
+    expect(cardInSource(umbrella, '雨停了', kept)).toBe(true)
+    expect(umbrella.fsrs.reps).toBe(4)
+    expect(orderedSourceTitles([umbrella, cup], [], kept)).toEqual(['雨停了', '冷茶'])
   })
 
   it('lets 查看原句 return to the pasted script and select the word', () => {
