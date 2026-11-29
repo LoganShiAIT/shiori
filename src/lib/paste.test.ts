@@ -1,0 +1,46 @@
+import { describe, expect, it } from 'vitest'
+import { readerHref, readerJumpFor } from './deckActions.ts'
+import { PASTE_NOTE, PASTE_TITLE, pasteFailureMessage, pasteScriptFrom, scriptHeading } from './paste.ts'
+
+describe('pasteScriptFrom', () => {
+  const now = new Date('2026-04-01T00:00:00.000Z')
+
+  it('rejects an empty clipboard and text with no Japanese', () => {
+    expect(pasteScriptFrom('   ', 'paste-1', now)).toEqual({ ok: false, message: '剪贴板是空的。' })
+    expect(pasteScriptFrom('hello', 'paste-1', now)).toEqual({ ok: false, message: '这段里没有可用的日文。' })
+    expect(pasteFailureMessage()).toBe('没有读到剪贴板。')
+  })
+
+  it('stores a successful paste as 粘贴文本 and confirms it in the manuscript row', () => {
+    const result = pasteScriptFrom('春：まだ、雨が降っている。\n透：職員室に戻ったよ。', 'paste-1', now)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.note).toBe(PASTE_NOTE)
+    expect(result.note).toBe('已读入')
+    expect(result.script.title).toBe(PASTE_TITLE)
+    expect(result.script.titleZh).toBe('粘贴文本')
+    expect(result.script.lines).toEqual([
+      { type: 'speech', speaker: '春', text: 'まだ、雨が降っている。' },
+      { type: 'speech', speaker: '透', text: '職員室に戻ったよ。' },
+    ])
+    expect(scriptHeading(result.script.lines)).toBe('まだ、雨が降っている。')
+  })
+
+  it('lets 查看原句 return to the pasted script and select the word', () => {
+    const result = pasteScriptFrom('春：まだ、雨が降っている。\n透：職員室に戻ったよ。', 'paste-1', now)
+    if (!result.ok) throw new Error('paste failed')
+    const jump = readerJumpFor(
+      {
+        scriptId: 'paste-1',
+        scriptTitle: '粘贴文本',
+        sentence: '職員室に戻ったよ。',
+        lemma: '職員',
+        surface: '職員',
+        lineIndex: 1,
+      },
+      [result.script],
+    )
+    expect(jump).toEqual({ scriptId: 'paste-1', lineIndex: 1, lemma: '職員' })
+    expect(readerHref(jump!)).toBe('/?script=paste-1&line=1&lemma=%E8%81%B7%E5%93%A1')
+  })
+})

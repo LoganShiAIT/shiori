@@ -4,7 +4,9 @@ import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import { draftSentenceCard, draftWordCard, isSameCard } from '../lib/cards.ts'
 import { deckWord, dueHint, glossPrimaryLabel, planBatch, savedLemmas } from '../lib/deckActions.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
-import { parseScript, type ScriptLine } from '../lib/parseScript.ts'
+import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
+import { PASTE_TITLE, pasteFailureMessage, pasteScriptFrom, scriptHeading, type StoredScript } from '../lib/paste.ts'
+import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
 import { analyzeLine, posLabel, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
@@ -23,9 +25,9 @@ export function Reader() {
   const { tokenizer, error } = useTokenizer()
   const [source, setSource] = useState<SourceId>(SAMPLES[0]?.id ?? 'paste')
   const [draft, setDraft] = useState('')
-  const [pasted, setPasted] = useState<ScriptLine[] | null>(null)
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [pasteNote, setPasteNote] = useState<string | null>(null)
   const [batchNote, setBatchNote] = useState<string | null>(null)
   const [selected, setSelected] = useState<{ line: number; token: number } | null>(null)
   const [jump, setJump] = useState<{ line: number; lemma: string; scriptId: string } | null>(null)
@@ -36,8 +38,9 @@ export function Reader() {
   const [remoteKey, setRemoteKey] = useState('')
 
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
-  const lines = useMemo(() => (sample ? sample.lines : (pasted ?? [])), [sample, pasted])
-  const showEditor = source === 'paste' && (pasted === null || editing)
+  const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
+  const lines = useMemo(() => sample?.lines ?? savedScript?.lines ?? [], [sample, savedScript])
+  const showEditor = source === 'paste' || editing
 
   const analyzed = useMemo(() => {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
@@ -53,7 +56,10 @@ export function Reader() {
     setSelected({ line: jump.line, token: tokenIndex })
     setJump(null)
     window.requestAnimationFrame(() => {
-      document.querySelector('.token.is-selected')?.scrollIntoView({ block: 'center' })
+      document.querySelector('.token.is-selected')?.scrollIntoView({
+        block: 'center',
+        behavior: scrollBehavior(prefersReducedMotion()),
+      })
     })
   }, [jump, source, analyzed, tokenizer])
 
@@ -99,51 +105,64 @@ export function Reader() {
     const scriptId = params.get('script')
     const line = Number(params.get('line'))
     const lemma = params.get('lemma')
-    if (scriptId && lemma && SAMPLES.some((item) => item.id === scriptId)) {
+    const known =
+      Boolean(scriptId) &&
+      (SAMPLES.some((item) => item.id === scriptId) || library.scripts.some((item) => item.id === scriptId))
+    if (scriptId && lemma && known) {
       restoredScript.current = true
       setSource(scriptId)
       if (Number.isFinite(line)) setJump({ line, lemma, scriptId })
       return
     }
+    if (scriptId && lemma && !library.ready) return
     if (!library.ready || restoredScript.current) return
     restoredScript.current = true
-    if (library.lastScriptId && SAMPLES.some((item) => item.id === library.lastScriptId)) {
-      setSource(library.lastScriptId)
+    const last = library.lastScriptId
+    if (last && (SAMPLES.some((item) => item.id === last) || library.scripts.some((item) => item.id === last))) {
+      setSource(last)
     }
-  }, [library.ready, library.lastScriptId])
+  }, [library.ready, library.lastScriptId, library.scripts])
 
   function chooseSource(next: SourceId) {
     restoredScript.current = true
     setSource(next)
     setSelected(null)
     setNotice(null)
+    if (next !== source) setPasteNote(null)
     if (next !== 'paste') {
       setEditing(false)
       library.setLastScriptId(next)
     }
   }
 
-  function readDraft(text: string) {
-    const parsed = parseScript(text)
-    if (parsed.length === 0) {
-      setNotice('先贴一段日文。')
+  function acceptPaste(text: string, id: string = crypto.randomUUID()) {
+    const result = pasteScriptFrom(text, id, new Date())
+    if (!result.ok) {
+      setSource('paste')
+      setEditing(false)
+      setNotice(result.message)
+      setPasteNote(null)
       return
     }
-    setPasted(parsed)
+    void library.saveScript(result.script)
+    setDraft(result.script.sourceText)
     setEditing(false)
     setSelected(null)
     setNotice(null)
-    setSource('paste')
+    setPasteNote(result.note)
+    setSource(result.script.id)
+    library.setLastScriptId(result.script.id)
   }
 
   async function readClipboard() {
     try {
       const text = await browserClipboard().readText()
       setDraft(text)
-      readDraft(text)
-    } catch (caught) {
-      const message = caught instanceof Error ? caught.message : '没有读到剪贴板。'
-      setNotice(message)
+      acceptPaste(text)
+    } catch {
+      setSource('paste')
+      setNotice(pasteFailureMessage())
+      setPasteNote(null)
     }
   }
 
@@ -158,7 +177,7 @@ export function Reader() {
 
   async function save(kind: 'word' | 'sentence') {
     if (!selected || !activeTokens || !activeLine) return
-    const scriptTitle = sample?.title ?? '粘贴的文本'
+    const scriptTitle = sample?.title ?? savedScript?.title ?? PASTE_TITLE
     const speaker = activeLine.type === 'speech' ? activeLine.speaker : ''
     const card =
       kind === 'word'
@@ -168,7 +187,7 @@ export function Reader() {
             sentence: activeLine.text,
             speaker,
             scriptTitle,
-            scriptId: sample?.id,
+            scriptId: sample?.id ?? savedScript?.id,
             lineIndex: selected.line,
             deckId: activeDeckId,
           })
@@ -177,7 +196,7 @@ export function Reader() {
             sentence: activeLine.text,
             speaker,
             scriptTitle,
-            scriptId: sample?.id,
+            scriptId: sample?.id ?? savedScript?.id,
             lineIndex: selected.line,
             deckId: activeDeckId,
           })
@@ -213,14 +232,14 @@ export function Reader() {
           tokens: analyzed[index] ?? [],
           sentence: line.text,
           speaker: line.type === 'speech' ? line.speaker : '',
-          scriptTitle: sample?.title ?? '粘贴的文本',
-          scriptId: sample?.id,
+          scriptTitle: sample?.title ?? savedScript?.title ?? PASTE_TITLE,
+          scriptId: sample?.id ?? savedScript?.id,
           lineIndex: index,
         })),
         library.cards,
         activeDeckId,
       ),
-    [lines, analyzed, library.cards, activeDeckId, sample?.title],
+    [lines, analyzed, library.cards, activeDeckId, sample?.title, sample?.id, savedScript?.title, savedScript?.id],
   )
   const savedCard = activeToken ? deckWord(library.cards, activeDeckId, activeToken.lemma) : undefined
   const wordSaved = Boolean(savedCard)
@@ -241,13 +260,25 @@ export function Reader() {
             {item.titleZh}
           </button>
         ))}
-        <button
-          type="button"
-          className={source === 'paste' ? 'toc-btn is-active' : 'toc-btn'}
-          onClick={() => chooseSource('paste')}
-        >
-          粘贴文本
-        </button>
+        {library.scripts.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
+            onClick={() => chooseSource(item.id)}
+          >
+            {library.scripts.length > 1 ? scriptHeading(item.lines) : PASTE_TITLE}
+          </button>
+        ))}
+        {library.scripts.length === 0 && (
+          <button
+            type="button"
+            className={source === 'paste' ? 'toc-btn is-active' : 'toc-btn'}
+            onClick={() => chooseSource('paste')}
+          >
+            {PASTE_TITLE}
+          </button>
+        )}
         <button type="button" className="text-btn" disabled={batch.length === 0} onClick={() => void addBatch()}>
           {batch.length > 0 ? `将加入 ${batch.length} 张` : '都已在书签里'}
         </button>
@@ -256,15 +287,16 @@ export function Reader() {
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
             从剪贴板读入
           </button>
+          {pasteNote && <span className="batch-note">{pasteNote}</span>}
         </div>
       </div>
 
       <article className="script">
         <header>
-          <h1 className="script-title jp" lang="ja">
-            {sample ? sample.title : '貼られた文'}
+          <h1 className={sample || savedScript ? 'script-title jp' : 'script-title'} lang={sample || savedScript ? 'ja' : undefined}>
+            {sample ? sample.title : savedScript ? scriptHeading(savedScript.lines) : PASTE_TITLE}
           </h1>
-          <p className="script-blurb">{sample ? sample.blurb : '留在这台浏览器里，不会上传。'}</p>
+          <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
         </header>
 
         {showEditor && (
@@ -276,14 +308,26 @@ export function Reader() {
               placeholder={'人名用冒号。舞台说明用括号。\n春：まだ、雨が降っている。'}
               onChange={(event) => setDraft(event.target.value)}
             />
-            <button type="button" className="action is-ink" onClick={() => readDraft(draft)}>
+            <button
+              type="button"
+              className="action is-ink"
+              onClick={() => acceptPaste(draft, editing && savedScript ? savedScript.id : crypto.randomUUID())}
+            >
               读这段
             </button>
           </div>
         )}
 
-        {source === 'paste' && pasted && !editing && (
-          <button type="button" className="text-btn revise" onClick={() => setEditing(true)}>
+        {savedScript && !editing && (
+          <button
+            type="button"
+            className="text-btn revise"
+            onClick={() => {
+              setDraft(savedScript.sourceText)
+              setEditing(true)
+              setNotice(null)
+            }}
+          >
             改原文
           </button>
         )}

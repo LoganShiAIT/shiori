@@ -30,6 +30,12 @@ export function dueTodayLabel(count: number): string {
   return `今日 ${count} 张到期`
 }
 
+export function matchesDeckQuery(card: { lemma: string; reading: string; meaning: string }, query: string): boolean {
+  const needle = query.trim().toLocaleLowerCase()
+  if (!needle) return true
+  return [card.lemma, card.reading, card.meaning].some((part) => part.toLocaleLowerCase().includes(needle))
+}
+
 export function deckWord(cards: KnowledgeCard[], deckId: string, lemma: string): KnowledgeCard | undefined {
   return cards.find((card) => card.deckId === deckId && card.kind === 'word' && card.lemma === lemma)
 }

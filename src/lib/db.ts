@@ -1,6 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb'
 import { DEFAULT_DECK_ID, DEFAULT_DECK_NAME } from '../data/lexicon.ts'
 import type { KnowledgeCard } from './cards.ts'
+import type { StoredScript } from './paste.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from './study.ts'
 
 export type Deck = {
@@ -29,6 +30,10 @@ type ShioriSchema = {
     key: string
     value: ShioriPrefs
   }
+  scripts: {
+    key: string
+    value: StoredScript
+  }
 }
 
 export function defaultPrefs(): ShioriPrefs {
@@ -41,11 +46,12 @@ export function normalizeStudyMode(value: unknown): StudyMode {
 }
 
 export interface CardStore {
-  load(): Promise<{ decks: Deck[]; cards: KnowledgeCard[]; prefs: ShioriPrefs }>
+  load(): Promise<{ decks: Deck[]; cards: KnowledgeCard[]; prefs: ShioriPrefs; scripts: StoredScript[] }>
   saveDeck(deck: Deck): Promise<void>
   saveCard(card: KnowledgeCard): Promise<void>
   deleteCard(id: string): Promise<void>
   savePrefs(prefs: ShioriPrefs): Promise<void>
+  saveScript(script: StoredScript): Promise<void>
 }
 
 export function defaultDeck(now = new Date()): Deck {
@@ -55,11 +61,12 @@ export function defaultDeck(now = new Date()): Deck {
 export function memoryStore(seed = true): CardStore {
   const decks = new Map<string, Deck>()
   const cards = new Map<string, KnowledgeCard>()
+  const scripts = new Map<string, StoredScript>()
   let prefs = defaultPrefs()
   if (seed) decks.set(DEFAULT_DECK_ID, defaultDeck())
   return {
     async load() {
-      return { decks: [...decks.values()], cards: [...cards.values()], prefs }
+      return { decks: [...decks.values()], cards: [...cards.values()], prefs, scripts: [...scripts.values()] }
     },
     async saveDeck(deck) {
       decks.set(deck.id, deck)
@@ -72,6 +79,9 @@ export function memoryStore(seed = true): CardStore {
     },
     async savePrefs(next) {
       prefs = { ...next, id: 'main', studyMode: normalizeStudyMode(next.studyMode) }
+    },
+    async saveScript(script) {
+      scripts.set(script.id, script)
     },
   }
 }
@@ -88,7 +98,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
     return { store: memoryStore(), persistent: false }
   }
   try {
-    const db = await openDB<ShioriSchema>('shiori', 2, {
+    const db = await openDB<ShioriSchema>('shiori', 3, {
       upgrade(database, oldVersion) {
         if (oldVersion < 1) {
           database.createObjectStore('decks', { keyPath: 'id' })
@@ -96,20 +106,22 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
           cards.createIndex('by-deck', 'deckId')
         }
         if (oldVersion < 2) database.createObjectStore('prefs', { keyPath: 'id' })
+        if (oldVersion < 3) database.createObjectStore('scripts', { keyPath: 'id' })
       },
     })
     await ensureDeck(db)
     const store: CardStore = {
       async load() {
-        const [decks, cards, stored] = await Promise.all([
+        const [decks, cards, stored, scripts] = await Promise.all([
           db.getAll('decks'),
           db.getAll('cards'),
           db.get('prefs', 'main'),
+          db.getAll('scripts'),
         ])
         const prefs = stored
           ? { ...defaultPrefs(), ...stored, studyMode: normalizeStudyMode(stored.studyMode) }
           : defaultPrefs()
-        return { decks, cards, prefs }
+        return { decks, cards, prefs, scripts }
       },
       async saveDeck(deck) {
         await db.put('decks', deck)
@@ -122,6 +134,9 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
       },
       async savePrefs(prefs) {
         await db.put('prefs', { ...prefs, id: 'main', studyMode: normalizeStudyMode(prefs.studyMode) })
+      },
+      async saveScript(script) {
+        await db.put('scripts', script)
       },
     }
     return { store, persistent: true }

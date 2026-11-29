@@ -717,6 +717,36 @@ button {
   color: var(--brown);
 }
 
+.deck-intro .due-today {
+  margin-bottom: 16px;
+}
+
+.deck-search {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: 280px;
+  margin: 0 0 32px;
+  font-size: 14px;
+  color: var(--brown);
+}
+
+.deck-search .quiet-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.28);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.deck-search .quiet-input:focus,
+.deck-search .quiet-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+
 .review-head .due-today {
   margin: 6px 0 0;
 }
@@ -943,7 +973,11 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -7,6 +7,7 @@ import {
   isContentWord,
   isMarkedInDeck,
   planBatch,
+  matchesDeckQuery,
   readerHref,
   readerJumpFor,
   savedLemmas,
@@ -96,6 +97,19 @@ describe('saved gloss', () => {
     const now = new Date('2026-04-01T00:00:00.000Z')
     expect(dueHint('2026-04-01T00:10:00.000Z', now)).toBe('10分后到期')
     expect(dueHint('2026-03-01T00:00:00.000Z', now)).toBe('今日到期')
+  })
+})
+
+describe('matchesDeckQuery', () => {
+  const card = { lemma: '職員', reading: 'しょくいん', meaning: '职员' }
+
+  it('matches lemma, reading, or gloss, and an empty query keeps the card', () => {
+    expect(matchesDeckQuery(card, '')).toBe(true)
+    expect(matchesDeckQuery(card, '  ')).toBe(true)
+    expect(matchesDeckQuery(card, '職員')).toBe(true)
+    expect(matchesDeckQuery(card, 'しょく')).toBe(true)
+    expect(matchesDeckQuery(card, '职员')).toBe(true)
+    expect(matchesDeckQuery(card, '先生')).toBe(false)
   })
 })
 

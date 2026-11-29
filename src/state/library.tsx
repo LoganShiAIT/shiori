@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { applyGrade, createKnowledgeCard, isSameCard, type CardDraft, type KnowledgeCard } from '../lib/cards.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
+import type { StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
 
@@ -11,7 +12,9 @@ type LibraryApi = {
   cards: KnowledgeCard[]
   studyMode: StudyMode
   lastScriptId: string | null
+  scripts: StoredScript[]
   addDeck: (name: string) => Promise<Deck | null>
+  saveScript: (script: StoredScript) => Promise<void>
   addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
   grade: (id: string, name: GradeName) => void
   restoreCard: (card: KnowledgeCard) => void
@@ -29,6 +32,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [persistent, setPersistent] = useState(true)
   const [studyMode, setStudyModeState] = useState<StudyMode>(DEFAULT_STUDY_MODE)
   const [lastScriptId, setLastScriptIdState] = useState<string | null>(null)
+  const [scripts, setScripts] = useState<StoredScript[]>([])
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
   const prefsRef = useRef<ShioriPrefs>(defaultPrefs())
@@ -49,6 +53,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           prefsRef.current = data.prefs
           setStudyModeState(data.prefs.studyMode)
           setLastScriptIdState(data.prefs.lastScriptId)
+          setScripts(data.scripts)
           setPersistent(stored)
           setReady(true)
         })
@@ -113,6 +118,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.savePrefs(next)
   }, [])
 
+  const saveScript = useCallback(async (script: StoredScript) => {
+    setScripts((prev) => {
+      const index = prev.findIndex((item) => item.id === script.id)
+      if (index < 0) return [...prev, script]
+      const next = [...prev]
+      next[index] = script
+      return next
+    })
+    await storeRef.current?.saveScript(script)
+  }, [])
+
   const setLastScriptId = useCallback((id: string | null) => {
     const next = { ...prefsRef.current, lastScriptId: id }
     prefsRef.current = next
@@ -128,7 +144,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       cards,
       studyMode,
       lastScriptId,
+      scripts,
       addDeck,
+      saveScript,
       addCard,
       grade,
       restoreCard,
@@ -143,7 +161,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       cards,
       studyMode,
       lastScriptId,
+      scripts,
       addDeck,
+      saveScript,
       addCard,
       grade,
       restoreCard,

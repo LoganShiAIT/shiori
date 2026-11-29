@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KnowledgeCard } from '../lib/cards.ts'
-import { applyUndo, dueTodayLabel, readerHref, readerJumpFor, type UndoEntry } from '../lib/deckActions.ts'
+import { clozeSpan } from '../lib/cloze.ts'
+import { applyUndo, dueTodayLabel, readerHref, readerJumpFor, type ScriptRef, type UndoEntry } from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
 import { formatInterval, isDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
@@ -47,6 +48,13 @@ export function Review({ go }: { go: (to: string) => void }) {
     cardsRef.current = library.cards
   }, [library.cards])
 
+  const catalog = useMemo<ScriptRef[]>(
+    () => [
+      ...SAMPLES.map((item) => ({ id: item.id, title: item.title, lines: item.lines })),
+      ...library.scripts.map((item) => ({ id: item.id, title: item.title, lines: item.lines })),
+    ],
+    [library.scripts],
+  )
   const pool = library.cards.filter((card) => deckId === 'all' || card.deckId === deckId)
   const sessionKey = `${scope}:${deckId}:${library.ready}`
 
@@ -290,8 +298,9 @@ export function Review({ go }: { go: (to: string) => void }) {
             revealed={revealed}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
+            scripts={catalog}
             onOpenSource={() => {
-              const jump = readerJumpFor(current, SAMPLES)
+              const jump = readerJumpFor(current, catalog)
               if (jump) go(readerHref(jump))
             }}
           />
@@ -340,6 +349,7 @@ function CardFace({
   tokenizer,
   onReveal,
   onOpenSource,
+  scripts,
 }: {
   card: KnowledgeCard
   mode: StudyMode
@@ -347,18 +357,20 @@ function CardFace({
   tokenizer: TokenizerLike | null
   onReveal: () => void
   onOpenSource?: () => void
+  scripts: ScriptRef[]
 }) {
   const plan = facePlan(mode, revealed)
   const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), card.sentence) : []
   const meta = [card.scriptTitle, card.speaker].filter(Boolean).join(' · ')
-  const clozeAt = card.surface ? card.sentence.indexOf(card.surface) : -1
-  const cloze = clozeAt >= 0 && card.surface && (
+  const span = card.kind === 'word' ? clozeSpan(card.sentence, { lemma: card.lemma, surface: card.surface }) : null
+  const cloze = span && (
     <>
-      {card.sentence.slice(0, clozeAt)}
+      {card.sentence.slice(0, span.start)}
       <span className="blank" />
-      {card.sentence.slice(clozeAt + card.surface.length)}
+      {card.sentence.slice(span.end)}
     </>
   )
+  const sourceJump = readerJumpFor(card, scripts)
   const sentenceNode =
     revealed && tokens.length > 0 ? (
       <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
@@ -397,9 +409,9 @@ function CardFace({
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}
       {meta && <p className="card-meta">{meta}</p>}
-      {(onOpenSource && readerJumpFor(card, SAMPLES)) || !revealed ? (
+      {(onOpenSource && sourceJump) || !revealed ? (
         <div className="card-actions">
-          {onOpenSource && readerJumpFor(card, SAMPLES) && (
+          {onOpenSource && sourceJump && (
             <button type="button" className="text-btn card-source" onClick={onOpenSource}>
               查看原句
             </button>

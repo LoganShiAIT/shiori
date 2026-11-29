@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { toAnkiTsv, downloadText } from '../lib/anki.ts'
-import { dueTodayLabel } from '../lib/deckActions.ts'
+import { dueTodayLabel, matchesDeckQuery } from '../lib/deckActions.ts'
 import { formatDue, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -12,6 +12,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [name, setName] = useState('')
   const [toast, setToast] = useState<string | null>(null)
   const [now] = useState(() => new Date())
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     if (!toast) return
@@ -60,6 +61,17 @@ export function Decks({ go }: { go: (to: string) => void }) {
           {library.decks.length} 叠 · {library.cards.length} 张
         </p>
         <p className="due-today">{dueTodayLabel(dueCount)}</p>
+        {library.cards.length > 0 && (
+          <label className="deck-search">
+            <span>查找</span>
+            <input
+              className="quiet-input"
+              value={query}
+              placeholder="词、读音或释义"
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+        )}
       </header>
 
       {library.cards.length === 0 && (
@@ -73,8 +85,13 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
       )}
 
+      {library.cards.length > 0 && query.trim() && !library.cards.some((card) => matchesDeckQuery(card, query)) && (
+        <p className="note-line">没有找到。</p>
+      )}
+
       {library.decks.map((deck) => {
-        const cards = library.cards.filter((card) => card.deckId === deck.id)
+        const cards = library.cards.filter((card) => card.deckId === deck.id && matchesDeckQuery(card, query))
+        if (query.trim() && cards.length === 0) return null
         const due = cards.filter((card) => isDue(card.fsrs.due, now)).length
         return (
           <section key={deck.id} className="deck-block">
