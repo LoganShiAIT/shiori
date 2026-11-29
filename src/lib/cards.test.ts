@@ -26,6 +26,7 @@ import {
   type CardDraft,
 } from './cards.ts'
 import { memoryStore } from './db.ts'
+import { explanationWithMeaning } from './explain.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
 const hoshuu: AnalyzedToken = {
@@ -166,7 +167,11 @@ describe('card edits', () => {
     expect(edited.reading).toBe('いっしょ')
     expect(edited.meaning).toBe('一块儿')
     expect(edited.note).toBe('留在图工室')
+    expect(edited.explanation).toBe(saved.explanation)
+    expect(explanationWithMeaning(edited.explanation, edited.meaning)).toContain('一块儿')
+    expect(explanationWithMeaning(edited.explanation, edited.meaning)).not.toContain('课外补习')
     expect(edited.fsrs).toBe(card.fsrs)
+    expect(edited.fsrs).toBe(saved.fsrs)
     expect(reviewBackNote(edited, true)).toBe('留在图工室')
     expect(reviewBackNote(edited, false)).toBeNull()
   })

@@ -27,6 +27,7 @@ import {
   pasteTabLabel,
   restoreReaderPlace,
   reviewThisScriptHref,
+  scriptDisplayTitle,
   scriptTitleFull,
   sourceTabLabel,
   truncatedTitle,
@@ -57,6 +58,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const { tokenizer, error } = useTokenizer()
   const [source, setSource] = useState<SourceId>(SAMPLES[0]?.id ?? 'paste')
   const [draft, setDraft] = useState('')
+  const [draftTitle, setDraftTitle] = useState('')
+  const [pasteName, setPasteName] = useState('')
   const [editing, setEditing] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [pasteNote, setPasteNote] = useState<string | null>(null)
@@ -77,6 +80,11 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
   const lines = useMemo(() => sample?.lines ?? savedScript?.lines ?? [], [sample, savedScript])
   const showEditor = source === 'paste' || editing
+
+  useEffect(() => {
+    if (!savedScript) return
+    setPasteName(savedScript.title === PASTE_TITLE ? '' : savedScript.title)
+  }, [savedScript])
 
   const analyzed = useMemo(() => {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
@@ -253,7 +261,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }
 
   function acceptPaste(text: string, id: string = crypto.randomUUID()) {
-    const result = pasteScriptFrom(text, id, new Date())
+    const naming = savedScript && id === savedScript.id ? pasteName : draftTitle
+    const result = pasteScriptFrom(text, id, new Date(), naming)
     if (!result.ok) {
       setSource('paste')
       setEditing(false)
@@ -262,6 +271,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
       return
     }
     void library.saveScript(result.script)
+    if (!(savedScript && id === savedScript.id)) setDraftTitle('')
     setDraft(result.script.sourceText)
     setEditing(false)
     setSelected(null)
@@ -295,8 +305,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
   function currentScriptTitle() {
     if (sample) return sample.title
-    if (savedScript) return scriptTitleFull(savedScript.lines)
-    return PASTE_TITLE
+    if (savedScript) return scriptDisplayTitle(savedScript)
+    const named = draftTitle.trim()
+    return named && named !== PASTE_TITLE ? named : PASTE_TITLE
+  }
+
+  function commitPasteName() {
+    if (!savedScript) return
+    const named = pasteName.trim()
+    const title = named && named !== PASTE_TITLE ? named : PASTE_TITLE
+    if (title === savedScript.title) return
+    void library.saveScript({ ...savedScript, title, titleZh: title })
   }
 
   async function save(kind: 'word' | 'sentence', edits?: CardEdits) {
@@ -349,14 +368,20 @@ export function Reader({ go }: { go: (to: string) => void }) {
           tokens: analyzed[index] ?? [],
           sentence: line.text,
           speaker: line.type === 'speech' ? line.speaker : '',
-          scriptTitle: sample?.title ?? (savedScript ? scriptTitleFull(savedScript.lines) : PASTE_TITLE),
+          scriptTitle:
+            sample?.title ??
+            (savedScript
+              ? scriptDisplayTitle(savedScript)
+              : draftTitle.trim() && draftTitle.trim() !== PASTE_TITLE
+                ? draftTitle.trim()
+                : PASTE_TITLE),
           scriptId: sample?.id ?? savedScript?.id,
           lineIndex: index,
         })),
         library.cards,
         activeDeckId,
       ),
-    [lines, analyzed, library.cards, activeDeckId, sample?.title, sample?.id, savedScript?.title, savedScript?.id],
+    [lines, analyzed, library.cards, activeDeckId, sample?.title, sample?.id, savedScript, draftTitle],
   )
   const savedCard = activeToken ? deckWord(library.cards, activeDeckId, activeToken.lemma) : undefined
   const wordSaved = Boolean(savedCard)
@@ -486,9 +511,27 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
       <article className="script">
         <header>
-          <h1 className={sample || savedScript ? 'script-title jp' : 'script-title'} lang={sample || savedScript ? 'ja' : undefined}>
-            {sample ? sample.title : savedScript ? scriptTitleFull(savedScript.lines) : PASTE_TITLE}
-          </h1>
+          {sample || (savedScript && !showEditor && savedScript.title === PASTE_TITLE && pasteName.trim() === '') ? (
+            <h1 className="script-title jp" lang="ja">
+              {sample ? sample.title : scriptTitleFull(savedScript?.lines ?? [])}
+            </h1>
+          ) : (
+            <input
+              className={
+                savedScript && savedScript.title === PASTE_TITLE && pasteName.trim() === ''
+                  ? 'script-title script-title-input jp is-untitled'
+                  : 'script-title script-title-input jp'
+              }
+              lang="ja"
+              aria-label="篇名"
+              placeholder={savedScript ? scriptTitleFull(savedScript.lines) : '篇名'}
+              value={savedScript ? pasteName : draftTitle}
+              onChange={(event) => (savedScript ? setPasteName(event.target.value) : setDraftTitle(event.target.value))}
+              onBlur={() => {
+                if (savedScript) commitPasteName()
+              }}
+            />
+          )}
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
         </header>
 

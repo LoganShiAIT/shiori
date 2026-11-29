@@ -23,6 +23,13 @@ export function scriptTitleFull(lines: { text: string }[]): string {
   return text || PASTE_TITLE
 }
 
+/** A learner-given name, or the first line when the paste is still untitled. */
+export function scriptDisplayTitle(script: { title: string; lines: { text: string }[] }): string {
+  const named = script.title.trim()
+  if (named && named !== PASTE_TITLE) return named
+  return scriptTitleFull(script.lines)
+}
+
 export function scriptHeading(lines: { text: string }[]): string {
   const text = scriptTitleFull(lines)
   if (text === PASTE_TITLE) return text
@@ -32,8 +39,8 @@ export function scriptHeading(lines: { text: string }[]): string {
 }
 
 /** Full first line. The tab clips it with an ellipsis; the page heading keeps this string. */
-export function pasteTabLabel(script: { lines: { text: string }[] }): string {
-  return scriptTitleFull(script.lines)
+export function pasteTabLabel(script: { title: string; lines: { text: string }[] }): string {
+  return scriptDisplayTitle(script)
 }
 
 export function manuscriptTitle(
@@ -41,7 +48,7 @@ export function manuscriptTitle(
   scripts: { id: string; title: string; lines: { text: string }[] }[],
 ): string {
   const found = card.scriptId ? scripts.find((item) => item.id === card.scriptId) : undefined
-  if (found) return found.title === PASTE_TITLE ? scriptTitleFull(found.lines) : found.title
+  if (found) return scriptDisplayTitle(found)
   return card.scriptTitle
 }
 
@@ -70,7 +77,7 @@ export function scriptForCard(
   }
   const byTitle = scripts.find((item) => item.title === card.scriptTitle)
   if (byTitle) return byTitle
-  return scripts.find((item) => (item.title === PASTE_TITLE ? scriptTitleFull(item.lines) : item.title) === card.scriptTitle)
+  return scripts.find((item) => scriptDisplayTitle(item) === card.scriptTitle)
 }
 
 export function reviewThisScriptHref(title: string): string {
@@ -91,7 +98,7 @@ export function cardSourceTitles(
       add(fallback)
       return
     }
-    add(found.title === PASTE_TITLE ? scriptTitleFull(found.lines ?? []) : found.title)
+    add(scriptDisplayTitle({ title: found.title, lines: found.lines ?? [] }))
   }
   resolve(card.scriptId, card.scriptTitle)
   for (const example of card.examples ?? []) resolve(example.scriptId, example.scriptTitle)
@@ -110,7 +117,7 @@ export function orderedSourceTitles(
     if (used.has(sample.title)) ordered.push(sample.title)
   }
   for (const paste of pastes) {
-    const title = paste.title === PASTE_TITLE ? scriptTitleFull(paste.lines) : paste.title
+    const title = scriptDisplayTitle(paste)
     if (used.has(title) && !ordered.includes(title)) ordered.push(title)
   }
   for (const card of cards) {
@@ -152,19 +159,21 @@ export function pasteFailureMessage(): string {
   return '没有读到剪贴板。'
 }
 
-export function pasteScriptFrom(text: string, id: string, now: Date): PasteResult {
+export function pasteScriptFrom(text: string, id: string, now: Date, title = ''): PasteResult {
   const trimmed = text.trim()
   if (!trimmed) return { ok: false, message: '剪贴板是空的。' }
   if (!JAPANESE.test(trimmed)) return { ok: false, message: '这段里没有可用的日文。' }
   const lines = parseScript(trimmed)
   if (lines.length === 0) return { ok: false, message: '这段里没有可用的日文。' }
+  const named = title.trim()
+  const storedTitle = named && named !== PASTE_TITLE ? named : PASTE_TITLE
   return {
     ok: true,
     note: PASTE_NOTE,
     script: {
       id,
-      title: PASTE_TITLE,
-      titleZh: PASTE_TITLE,
+      title: storedTitle,
+      titleZh: storedTitle,
       blurb: '留在这台浏览器里，不会上传。',
       lines,
       sourceText: trimmed,

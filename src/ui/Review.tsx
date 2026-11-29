@@ -34,6 +34,7 @@ import {
   type SessionTally,
   type StudyMode,
 } from '../lib/study.ts'
+import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, reviewSpeechChange } from '../lib/speech.ts'
 import { analyzeLine, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -593,7 +594,9 @@ function CardFace({
           <SpeakButton text={sentence} label="读这句" />
         </div>
       )}
-      {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}
+      {revealed && card.explanation && (
+        <p className="card-explain">{explanationWithMeaning(card.explanation, card.meaning)}</p>
+      )}
       {meta && <p className="card-meta">{meta}</p>}
       {(onOpenSource && sourceJump) || (onReturn && returnHref) || onSuspend || !revealed ? (
         <div className="card-actions">

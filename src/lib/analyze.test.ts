@@ -1,6 +1,6 @@
 import * as kuromoji from 'kuromoji'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { explainLocally } from './explain.ts'
+import { explainLocally, explanationWithMeaning } from './explain.ts'
 import { analyzeLine, refineTokens, type AnalyzedToken, type RawToken } from './tokens.ts'
 
 let tokenize: (text: string) => RawToken[]
@@ -68,6 +68,21 @@ describe('explainLocally', () => {
     const text = explainLocally(tokens, index)
     expect(text).toContain('补习')
     expect(text).toContain('ほしゅう')
+  })
+
+  it('follows the card gloss when the learner rewrites 释义', () => {
+    const stored = '「一緒」（いっしょ），名词。一起。常接「に」。'
+    expect(explanationWithMeaning(stored, '一块儿')).toBe('「一緒」（いっしょ），名词。一块儿。常接「に」。')
+    expect(explanationWithMeaning(stored, '一块儿')).not.toContain('一起')
+    expect(explanationWithMeaning(stored, '一起')).toBe(stored)
+    expect(explanationWithMeaning('整句卡片。正面先不给读音。', '一块儿')).toBe('整句卡片。正面先不给读音。')
+    const card = {
+      explanation: stored,
+      meaning: '一块儿',
+      fsrs: { reps: 4 },
+    }
+    expect(explanationWithMeaning(card.explanation, card.meaning)).toContain('一块儿')
+    expect(card.fsrs.reps).toBe(4)
   })
 })
 

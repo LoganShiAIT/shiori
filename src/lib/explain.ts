@@ -161,3 +161,15 @@ export function explainLocally(tokens: AnalyzedToken[], index: number): string {
 
   return parts.join('')
 }
+
+/** The local explanation's gloss line follows the card's current 释义. Grammar notes stay. */
+export function explanationWithMeaning(explanation: string, meaning: string): string {
+  const gloss = meaning.trim().replace(/。+$/u, '')
+  if (!gloss || !explanation) return explanation
+  const parts = explanation.split(/(?<=。)/).filter((part) => part.length > 0)
+  if (parts.length < 2 || !parts[0]?.startsWith('「')) return explanation
+  const current = parts[1]?.replace(/。/g, '').trim() ?? ''
+  if (!current || current === gloss || [...current].length > 24) return explanation
+  parts[1] = `${gloss}。`
+  return parts.join('')
+}

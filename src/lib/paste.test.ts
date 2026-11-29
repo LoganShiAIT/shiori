@@ -14,6 +14,7 @@ import {
   sourceTabLabel,
   truncatedTitle,
   restoreReaderPlace,
+  scriptDisplayTitle,
   scriptHeading,
   scriptTitleFull,
   sourceLine,
@@ -124,6 +125,35 @@ describe('pasteScriptFrom', () => {
     const places = withReaderPlace(new Map(), 'paste-1', place)
     expect(restoreReaderPlace(places, 'paste-1')).toEqual(place)
     expect(restoreReaderPlace(places, 'missing')).toEqual({ scroll: 0, selected: null })
+  })
+
+  it('keeps a learner-given title so 复习此稿 and 回到此稿 stay on that paste', () => {
+    const result = pasteScriptFrom('春：雨が止んだ。\n透：傘を閉じよう。', 'paste-rain', now, '雨停了')
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.script.title).toBe('雨停了')
+    expect(result.script.titleZh).toBe('雨停了')
+    expect(scriptDisplayTitle(result.script)).toBe('雨停了')
+    expect(pasteTabLabel(result.script)).toBe('雨停了')
+    const card = {
+      scriptId: 'paste-rain',
+      scriptTitle: '雨が止んだ。',
+      sentence: '傘を閉じよう。',
+      lemma: '傘',
+      surface: '傘',
+      lineIndex: 1,
+    }
+    expect(manuscriptTitle(card, [result.script])).toBe('雨停了')
+    expect(cardInSource(card, '雨停了', [result.script])).toBe(true)
+    expect(orderedSourceTitles([card], [], [result.script])).toEqual(['雨停了'])
+    expect(reviewThisScriptHref('雨停了')).toBe(`/review?source=${encodeURIComponent('雨停了')}`)
+    const jump = readerJumpFor(card, [result.script])
+    expect(jump).toEqual({ scriptId: 'paste-rain', lineIndex: 1, lemma: '傘' })
+    expect(readerHref(jump!)).toContain('script=paste-rain')
+    const blank = pasteScriptFrom('春：雨が止んだ。', 'paste-2', now, '   ')
+    if (!blank.ok) throw new Error('paste failed')
+    expect(blank.script.title).toBe(PASTE_TITLE)
+    expect(scriptDisplayTitle(blank.script)).toBe('雨が止んだ。')
   })
 
   it('lets 查看原句 return to the pasted script and select the word', () => {
