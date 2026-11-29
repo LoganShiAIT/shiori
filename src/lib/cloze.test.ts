@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { applyCloze, clozeSpan } from './cloze.ts'
+import { applyCloze, clozeSpan, clozeTokenMarks } from './cloze.ts'
+import { reviewRuby } from './furiganaMode.ts'
 
 const sentence = 'まだいるの。先生は、もう職員室に戻ったよ。'
 
@@ -19,5 +20,20 @@ describe('clozeSpan', () => {
 
   it('returns null when the word is not in the sentence', () => {
     expect(clozeSpan(sentence, { lemma: '空', surface: '空' })).toBeNull()
+  })
+
+  it('blanks the cloze word and leaves the other tokens readable', () => {
+    const surfaces = ['ずるく', 'なんか', 'ない', '。', '透', 'が', '描き', 'たい', '空', 'を', '、']
+    const at = surfaces.join('').indexOf('空')
+    const marks = clozeTokenMarks(surfaces, { start: at, end: at + 1 })
+    expect(marks[surfaces.indexOf('空')]).toBe('blank')
+    expect(marks[surfaces.indexOf('透')]).toBe('text')
+    const saved = new Set(['透'])
+    expect(reviewRuby('blank', 'all', '空', saved)).toBe(false)
+    expect(reviewRuby('skip', 'all', '空', saved)).toBe(false)
+    expect(reviewRuby('text', 'all', '描き', saved)).toBe(true)
+    expect(reviewRuby('text', 'off', '描き', saved)).toBe(false)
+    expect(reviewRuby('text', 'new', '透', saved)).toBe(false)
+    expect(reviewRuby('text', 'new', '描き', saved)).toBe(true)
   })
 })

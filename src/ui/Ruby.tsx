@@ -1,4 +1,5 @@
-import { showRuby, type FuriganaMode } from '../lib/furiganaMode.ts'
+import { clozeTokenMarks, type ClozeSpan } from '../lib/cloze.ts'
+import { reviewRuby, type FuriganaMode } from '../lib/furiganaMode.ts'
 import type { AnalyzedToken } from '../lib/tokens.ts'
 import { phraseGroups } from '../lib/wrap.ts'
 
@@ -7,22 +8,31 @@ export function RubyLine({
   selected,
   saved,
   furigana = 'all',
+  blank = null,
   onSelect,
 }: {
   tokens: AnalyzedToken[]
   selected: number | null
   saved?: ReadonlySet<string>
   furigana?: FuriganaMode
+  blank?: ClozeSpan | null
   onSelect: (index: number) => void
 }) {
   const groups = phraseGroups(tokens.map((token) => token.surface))
+  const marks = clozeTokenMarks(
+    tokens.map((token) => token.surface),
+    blank ?? null,
+  )
   return (
     <span className="ruby-line" lang="ja">
       {groups.map((group) => {
         const nodes = group.indexes.map((index) => {
           const token = tokens[index]
           if (!token) return null
-          const rubyOn = showRuby(furigana, token.lemma, saved ?? new Set())
+          const mark = marks[index] ?? 'text'
+          if (mark === 'skip') return null
+          if (mark === 'blank') return <span key={index} className="blank" />
+          const rubyOn = reviewRuby(mark, furigana, token.lemma, saved ?? new Set())
           const body = token.segments.map((segment, segIndex) =>
             segment.ruby && rubyOn ? (
               <ruby key={segIndex}>

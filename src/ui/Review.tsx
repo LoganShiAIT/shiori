@@ -11,6 +11,7 @@ import {
   returnToScriptHref,
   reviewCountdown,
   sameSitting,
+  savedLemmas,
   undoInView,
   type ScriptRef,
   type StoredSitting,
@@ -18,6 +19,7 @@ import {
 } from '../lib/deckActions.ts'
 import { SAMPLES } from '../data/samples.ts'
 import { cardInSource, manuscriptTitle, orderedSourceTitles, sourceLine, sourceTabLabel, truncatedTitle } from '../lib/paste.ts'
+import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { formatInterval, isSchedulableDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
@@ -346,6 +348,23 @@ export function Review({ go }: { go: (to: string) => void }) {
           </span>
         ))}
       </div>}
+      {phase !== 'none-due' && (
+        <p className="ruby-switch review-ruby">
+          <span>假名</span>
+          {FURIGANA_MODES.map((mode, index) => (
+            <span key={mode}>
+              {index > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={library.furigana === mode ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => library.setFurigana(mode)}
+              >
+                {FURIGANA_LABEL[mode]}
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
       </>
       )}
 
@@ -412,6 +431,8 @@ export function Review({ go }: { go: (to: string) => void }) {
             card={current}
             mode={studyMode}
             revealed={revealed}
+            furigana={library.furigana}
+            saved={savedLemmas(library.cards, current.deckId)}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
             scripts={catalog}
@@ -473,6 +494,8 @@ function CardFace({
   card,
   mode,
   revealed,
+  furigana,
+  saved,
   tokenizer,
   onReveal,
   onOpenSource,
@@ -485,6 +508,8 @@ function CardFace({
   card: KnowledgeCard
   mode: StudyMode
   revealed: boolean
+  furigana: 'all' | 'new' | 'off'
+  saved: ReadonlySet<string>
   tokenizer: TokenizerLike | null
   onReveal: () => void
   onOpenSource?: () => void
@@ -512,7 +537,7 @@ function CardFace({
   }, [card.id, sentence])
   const sentenceNode =
     revealed && tokens.length > 0 ? (
-      <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
+      <RubyLine tokens={tokens} selected={null} saved={saved} furigana={furigana} onSelect={() => undefined} />
     ) : (
       sentence
     )
@@ -537,7 +562,20 @@ function CardFace({
       {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
       {plan.cloze && (
         <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
-          {card.kind === 'sentence' ? sentence : cloze || sentence}
+          {card.kind === 'sentence' ? (
+            sentence
+          ) : tokens.length > 0 ? (
+            <RubyLine
+              tokens={tokens}
+              selected={null}
+              saved={saved}
+              furigana={furigana}
+              blank={span}
+              onSelect={() => undefined}
+            />
+          ) : (
+            cloze || sentence
+          )}
         </div>
       )}
       {plan.lemma && card.kind === 'sentence' && !plan.cloze && !plan.sentence && (

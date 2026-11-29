@@ -252,6 +252,11 @@ button {
   padding: 0;
 }
 
+.review-ruby {
+  justify-content: center;
+  margin: 10px 0 0;
+}
+
 .file-input {
   position: absolute;
   width: 1px;

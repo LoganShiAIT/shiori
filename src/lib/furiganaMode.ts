@@ -21,3 +21,14 @@ export function showRuby(mode: FuriganaMode, lemma: string, saved: ReadonlySet<s
   if (mode === 'new') return !saved.has(lemma)
   return true
 }
+
+/** The cloze blank never carries a reading. Other words follow the stored 假名 preference. */
+export function reviewRuby(
+  mark: 'text' | 'blank' | 'skip',
+  mode: FuriganaMode,
+  lemma: string,
+  saved: ReadonlySet<string>,
+): boolean {
+  if (mark !== 'text') return false
+  return showRuby(mode, lemma, saved)
+}

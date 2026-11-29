@@ -24,6 +24,26 @@ export function clozeSpan(sentence: string, target: { lemma: string; surface?: s
   return { start, end }
 }
 
+/** The blanked word is not a readable token. Neighbors stay text. */
+export function clozeTokenMarks(
+  surfaces: string[],
+  span: ClozeSpan | null,
+): Array<'text' | 'blank' | 'skip'> {
+  if (!span) return surfaces.map(() => 'text')
+  let at = 0
+  let used = false
+  return surfaces.map((surface) => {
+    const start = at
+    const end = at + surface.length
+    at = end
+    const overlaps = start < span.end && end > span.start
+    if (!overlaps) return 'text'
+    if (used) return 'skip'
+    used = true
+    return 'blank'
+  })
+}
+
 export function applyCloze(sentence: string, target: { lemma: string; surface?: string }, blank = '——'): string {
   const span = clozeSpan(sentence, target)
   if (!span) return sentence
