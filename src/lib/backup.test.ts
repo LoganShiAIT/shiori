@@ -101,6 +101,19 @@ describe('backup', () => {
     expect(merged.cards.some((item) => item.lemma === '空')).toBe(true)
     expect(merged.scripts).toHaveLength(1)
     expect(merged.prefs.studyMode).toBe('gloss')
+    const restored = mergeBackup(
+      { decks: [deck], cards: [local], scripts: [], prefs: { ...defaultPrefs(), studyMode: 'gloss', chosenDeckId: 'shiori' } },
+      {
+        version: 1,
+        exportedAt: now.toISOString(),
+        decks: [deck],
+        cards: [],
+        scripts: [],
+        prefs: { ...defaultPrefs(), chosenDeckId: 'trip' },
+      },
+    )
+    expect(restored.prefs.chosenDeckId).toBe('trip')
+    expect(restored.prefs.studyMode).toBe('gloss')
   })
 
   it('brings back titled pastes and an edited gloss through export and 读入', () => {

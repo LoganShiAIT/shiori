@@ -25,6 +25,7 @@ import {
   reviewCountdown,
   walkAllSlice,
   cardsForSource,
+  dueReviewHref,
   reviewHref,
   sourceTitles,
   sameSitting,
@@ -228,6 +229,23 @@ describe('filtered deck actions', () => {
     )
     expect(found.meaning).toBe('雨伞')
     expect(found.source).toBe('雨停了')
+  })
+
+  it('opens one due review across decks, and stays closed when nothing is due', () => {
+    expect(dueReviewHref(0)).toBeNull()
+    expect(dueReviewHref(2)).toBe('/review?deck=all')
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    const due = { due: now.toISOString() }
+    const later = { due: new Date('2026-05-01T00:00:00.000Z').toISOString() }
+    const cards = [
+      { id: 'rain', deckId: 'shiori', suspended: false, fsrs: due },
+      { id: 'trip', deckId: 'trip', suspended: false, fsrs: due },
+      { id: 'held', deckId: 'trip', suspended: true, fsrs: due },
+      { id: 'later', deckId: 'night', suspended: false, fsrs: later },
+    ]
+    const across = cards.filter((card) => isSchedulableDue(card, now))
+    expect(across.map((card) => card.id)).toEqual(['rain', 'trip'])
+    expect(new Set(across.map((card) => card.deckId)).size).toBe(2)
   })
 
   it('reviews and exports only the visible cards, and refuses an empty filter', () => {

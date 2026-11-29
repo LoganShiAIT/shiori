@@ -186,7 +186,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setDecks(merged.decks)
     setCards(merged.cards)
     setScripts(merged.scripts)
+    setChosenDeckIdState(merged.prefs.chosenDeckId)
+    const nextPrefs = { ...prefsRef.current, chosenDeckId: merged.prefs.chosenDeckId }
+    prefsRef.current = nextPrefs
     cardsRef.current = merged.cards
+    await storeRef.current?.savePrefs(nextPrefs)
     for (const deck of merged.decks) await storeRef.current?.saveDeck(deck)
     for (const card of merged.cards) await storeRef.current?.saveCard(card)
     for (const script of merged.scripts) await storeRef.current?.saveScript(script)

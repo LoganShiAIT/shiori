@@ -117,5 +117,7 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     scripts.push(script)
   }
 
-  return { decks, cards, scripts, prefs: current.prefs }
+  const chosen = incoming.prefs?.chosenDeckId
+  const chosenDeckId = typeof chosen === 'string' && chosen.trim() ? chosen.trim() : current.prefs.chosenDeckId
+  return { decks, cards, scripts, prefs: { ...current.prefs, chosenDeckId } }
 }

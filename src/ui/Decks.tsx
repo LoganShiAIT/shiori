@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
-import { cardsInView, deckRowFinding, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
+import { cardsInView, deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
 import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTargets, showDeckEmptyLine } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
@@ -140,7 +140,14 @@ export function Decks({ go }: { go: (to: string) => void }) {
         <p className="deck-count">
           {library.decks.length} 叠 · {library.cards.length} 张
         </p>
-        <p className="due-today">{dueTodayLabel(dueCount)}</p>
+        <p className="due-today">
+          {dueTodayLabel(dueCount)}
+          {dueReviewHref(dueCount) && (
+            <button type="button" className="text-btn" onClick={() => go('/review?deck=all')}>
+              复习到期
+            </button>
+          )}
+        </p>
         <div className="backup-actions">
           <button type="button" className="text-btn" onClick={downloadBackup}>
             导出备份

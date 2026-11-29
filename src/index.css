@@ -894,6 +894,10 @@ button {
   margin-bottom: 16px;
 }
 
+.due-today .text-btn {
+  margin-left: 14px;
+}
+
 .deck-search {
   display: flex;
   align-items: baseline;

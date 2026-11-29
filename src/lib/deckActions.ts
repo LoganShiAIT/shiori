@@ -67,6 +67,11 @@ export function dueTodayLabel(count: number): string {
   return `今日 ${count} 张到期`
 }
 
+/** Opens the existing due review across every deck. Null when nothing is due. */
+export function dueReviewHref(count: number): string | null {
+  return count > 0 ? '/review?deck=all' : null
+}
+
 export function sourceTitles<T extends { scriptId?: string; scriptTitle: string }>(
   cards: T[],
   titleOf: (card: T) => string,
