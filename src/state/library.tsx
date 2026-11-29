@@ -5,11 +5,15 @@ import {
   applyGrade,
   createKnowledgeCard,
   isSameCard,
+  removeExample,
+  selectExample,
   type CardDraft,
   type CardEdits,
   type CardExample,
   type KnowledgeCard,
 } from '../lib/cards.ts'
+import { mergeBackup, type ShioriBackup } from '../lib/backup.ts'
+import { createDeckRecord, moveCard, renameDeck } from '../lib/deckEdit.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
 import type { StoredSitting } from '../lib/deckActions.ts'
 import type { StoredScript } from '../lib/paste.ts'
@@ -32,6 +36,11 @@ type LibraryApi = {
   removeScript: (id: string) => Promise<void>
   updateCard: (id: string, edits: CardEdits) => void
   addExample: (id: string, example: CardExample) => void
+  selectExample: (id: string, index: number) => void
+  removeExample: (id: string, index: number) => void
+  renameDeck: (id: string, name: string) => Promise<boolean>
+  moveCard: (id: string, deckId: string) => void
+  importBackup: (backup: ShioriBackup) => Promise<void>
   setSitting: (sitting: StoredSitting | null) => void
   setFurigana: (mode: FuriganaMode) => void
   addCard: (draft: CardDraft) => Promise<'added' | 'duplicate'>
@@ -93,20 +102,49 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const addDeck = useCallback(
     async (name: string) => {
-      const trimmed = name.trim()
-      if (!trimmed) return null
-      if (decks.some((deck) => deck.name === trimmed)) return null
-      const deck: Deck = {
-        id: crypto.randomUUID(),
-        name: trimmed,
-        createdAt: new Date().toISOString(),
-      }
+      const deck = createDeckRecord(name, decks, new Date())
+      if (!deck) return null
       setDecks((prev) => [...prev, deck])
       await storeRef.current?.saveDeck(deck)
       return deck
     },
     [decks],
   )
+
+  const renameDeckById = useCallback(
+    async (id: string, name: string) => {
+      const next = renameDeck(decks, id, name)
+      if (!next) return false
+      setDecks(next)
+      const changed = next.find((deck) => deck.id === id)
+      if (changed) await storeRef.current?.saveDeck(changed)
+      return true
+    },
+    [decks],
+  )
+
+  const moveCardTo = useCallback((id: string, deckId: string) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = moveCard(current, deckId)
+    if (next === current) return
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const applySnapshot = useCallback(async (backup: ShioriBackup) => {
+    const merged = mergeBackup(
+      { decks, cards: cardsRef.current, scripts, prefs: prefsRef.current },
+      backup,
+    )
+    setDecks(merged.decks)
+    setCards(merged.cards)
+    setScripts(merged.scripts)
+    cardsRef.current = merged.cards
+    for (const deck of merged.decks) await storeRef.current?.saveDeck(deck)
+    for (const card of merged.cards) await storeRef.current?.saveCard(card)
+    for (const script of merged.scripts) await storeRef.current?.saveScript(script)
+  }, [decks, scripts])
 
   const addCard = useCallback(async (draft: CardDraft) => {
     if (cardsRef.current.some((card) => isSameCard(card, draft))) return 'duplicate' as const
@@ -138,6 +176,24 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const current = cardsRef.current.find((card) => card.id === id)
     if (!current) return
     const next = appendExample(current, example)
+    if (next === current) return
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const chooseExample = useCallback((id: string, index: number) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = selectExample(current, index)
+    if (next === current) return
+    setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const dropExample = useCallback((id: string, index: number) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = removeExample(current, index)
     if (next === current) return
     setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
     void storeRef.current?.saveCard(next)
@@ -217,6 +273,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeScript,
       updateCard,
       addExample,
+      selectExample: chooseExample,
+      removeExample: dropExample,
+      renameDeck: renameDeckById,
+      moveCard: moveCardTo,
+      importBackup: applySnapshot,
       setSitting,
       setFurigana,
       addCard,
@@ -241,6 +302,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeScript,
       updateCard,
       addExample,
+      chooseExample,
+      dropExample,
+      renameDeckById,
+      moveCardTo,
+      applySnapshot,
       setSitting,
       setFurigana,
       addCard,

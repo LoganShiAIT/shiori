@@ -8,12 +8,15 @@ import {
   draftWordCard,
   appendExample,
   editKeyAction,
+  exampleCountLabel,
   exampleLabel,
   isSameCard,
   listedExamples,
   prefillNewWord,
+  removeExample,
   reviewBackNote,
   reviewSentence,
+  selectExample,
   withFirstExample,
   withNewWordFields,
   type CardDraft,
@@ -209,6 +212,14 @@ describe('examples', () => {
     expect(listedExamples(added)).toHaveLength(2)
     expect(appendExample(added, { sentence: '別の文。', sentenceReading: 'べつのぶん', speaker: '透' })).toBe(added)
     expect(exampleLabel(listedExamples(added), '別の文。')).toBe('已收入此句')
+    expect(exampleCountLabel(listedExamples(added).length)).toBe('2 条例句')
+    const switched = selectExample(added, 0)
+    expect(reviewSentence(switched)).toBe(sentence)
+    expect(switched.fsrs).toBe(added.fsrs)
+    const only = removeExample(switched, 1)
+    expect(only.sentence).toBe(sentence)
+    expect(listedExamples(only)).toHaveLength(1)
+    expect(removeExample(only, 0)).toBe(only)
   })
 })
 

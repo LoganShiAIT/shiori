@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useRef, useState } from 'react'
 import { toAnkiTsv, downloadText } from '../lib/anki.ts'
+import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { deckDueLabel, isDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
@@ -12,28 +13,74 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
-  const [toast, setToast] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [rename, setRename] = useState('')
+  const fileRef = useRef<HTMLInputElement>(null)
   const [now] = useState(() => new Date())
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(null), 2200)
-    return () => window.clearTimeout(timer)
-  }, [toast])
 
   const dueCount = library.cards.filter((card) => isDue(card.fsrs.due, now)).length
 
   async function createDeck() {
     const deck = await library.addDeck(name)
     if (!deck) {
-      setToast(name.trim() ? '已经有这个名字' : '先写一个名字')
+      setNotice(name.trim() ? '已经有这个名字' : '先写一个名字')
       return
     }
     setName('')
     setNaming(false)
-    setToast(`已建立「${deck.name}」`)
+    setNotice(null)
+  }
+
+  async function saveRename(id: string) {
+    const ok = await library.renameDeck(id, rename)
+    if (!ok) {
+      setNotice(rename.trim() ? '已经有这个名字' : '先写一个名字')
+      return
+    }
+    setRenamingId(null)
+    setRename('')
+    setNotice(null)
+  }
+
+  function downloadBackup() {
+    const file = exportBackup(
+      {
+        decks: library.decks,
+        cards: library.cards,
+        scripts: library.scripts,
+        prefs: {
+          id: 'main',
+          studyMode: library.studyMode,
+          furigana: library.furigana,
+          lastScriptId: library.lastScriptId,
+          sitting: library.sitting,
+        },
+      },
+      new Date(),
+    )
+    downloadText(`shiori-backup.json`, JSON.stringify(file, null, 2))
+  }
+
+  async function readBackup(file: File | undefined) {
+    if (!file) {
+      setNotice('没有读到备份。')
+      return
+    }
+    try {
+      const text = await file.text()
+      const parsed = parseBackup(text)
+      if (!parsed.ok) {
+        setNotice(parsed.message)
+        return
+      }
+      await library.importBackup(parsed.backup)
+      setNotice(null)
+    } catch {
+      setNotice('没有读到备份。')
+    }
   }
 
   function exportDeck(deck: Deck) {
@@ -61,6 +108,26 @@ export function Decks({ go }: { go: (to: string) => void }) {
           {library.decks.length} 叠 · {library.cards.length} 张
         </p>
         <p className="due-today">{dueTodayLabel(dueCount)}</p>
+        <div className="backup-actions">
+          <button type="button" className="text-btn" onClick={downloadBackup}>
+            导出备份
+          </button>
+          <button type="button" className="text-btn" onClick={() => fileRef.current?.click()}>
+            读入备份
+          </button>
+          <input
+            ref={fileRef}
+            className="file-input"
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              void readBackup(file)
+            }}
+          />
+        </div>
+        {notice && <p className="note-line">{notice}</p>}
         {library.cards.length > 0 && (
           <label className="deck-search">
             <span>查找</span>
@@ -98,7 +165,44 @@ export function Decks({ go }: { go: (to: string) => void }) {
           <section key={deck.id} className="deck-block">
             <div className="deck-head">
               <div>
-                <h2 className="deck-name">{deck.name}</h2>
+                {renamingId === deck.id ? (
+                  <form
+                    className="inline-form"
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      void saveRename(deck.id)
+                    }}
+                  >
+                    <input className="quiet-input" value={rename} onChange={(event) => setRename(event.target.value)} />
+                    <button type="submit" className="text-btn">
+                      保存
+                    </button>
+                    <button
+                      type="button"
+                      className="text-btn"
+                      onClick={() => {
+                        setRenamingId(null)
+                        setRename('')
+                      }}
+                    >
+                      取消
+                    </button>
+                  </form>
+                ) : (
+                  <h2 className="deck-name">
+                    {deck.name}
+                    <button
+                      type="button"
+                      className="text-btn deck-rename"
+                      onClick={() => {
+                        setRenamingId(deck.id)
+                        setRename(deck.name)
+                      }}
+                    >
+                      改名
+                    </button>
+                  </h2>
+                )}
                 <p className="deck-meta">
                   {cards.length} 张{due > 0 ? ` · ${due} 张到期` : ''}
                 </p>
@@ -184,7 +288,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
               autoFocus
             />
             <button type="submit" className="text-btn">
-              建立
+              保存
             </button>
             <button
               type="button"
@@ -204,11 +308,6 @@ export function Decks({ go }: { go: (to: string) => void }) {
         )}
       </div>
 
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
     </section>
   )
 }

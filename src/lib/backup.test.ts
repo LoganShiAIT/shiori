@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { exportBackup, mergeBackup, parseBackup } from './backup.ts'
+import { createKnowledgeCard, draftWordCard, withFirstExample, type KnowledgeCard } from './cards.ts'
+import { defaultDeck, defaultPrefs, type Deck } from './db.ts'
+import type { AnalyzedToken } from './tokens.ts'
+
+function token(lemma: string): AnalyzedToken {
+  return {
+    surface: lemma,
+    lemma,
+    reading: 'よみ',
+    pos: '名詞',
+    posDetail: '一般',
+    conjugatedType: '*',
+    conjugatedForm: '*',
+    segments: [{ text: lemma }],
+    clickable: true,
+  }
+}
+
+function card(lemma: string, deckId: string, reps: number, note?: string): KnowledgeCard {
+  const made = createKnowledgeCard(
+    withFirstExample(draftWordCard({ tokens: [token(lemma)], index: 0, sentence: `${lemma}の文。`, deckId })),
+    new Date('2026-04-01T00:00:00.000Z'),
+    `card-${lemma}`,
+  )
+  return { ...made, fsrs: { ...made.fsrs, reps }, note }
+}
+
+describe('backup', () => {
+  const now = new Date('2026-04-02T00:00:00.000Z')
+  const deck = defaultDeck(now)
+
+  it('writes decks, cards, pastes, and preferences', () => {
+    const file = exportBackup(
+      {
+        decks: [deck],
+        cards: [card('手紙', deck.id, 2, '站台上的信')],
+        scripts: [],
+        prefs: defaultPrefs(),
+      },
+      now,
+    )
+    expect(file.version).toBe(1)
+    expect(file.decks[0]?.name).toBe(deck.name)
+    expect(file.cards[0]?.fsrs.reps).toBe(2)
+    expect(file.cards[0]?.note).toBe('站台上的信')
+    expect(file.cards[0]?.examples?.[0]?.sentence).toContain('手紙')
+    expect(file.prefs.furigana).toBe('all')
+    expect(file.scripts).toEqual([])
+  })
+
+  it('adds what is missing and does not downgrade a schedule or a newer note', () => {
+    const local = card('手紙', deck.id, 3, '自己的注')
+    const incomingDeck: Deck = { ...deck, id: 'other-deck', name: '旅行' }
+    const older = card('手紙', deck.id, 1, '旧注')
+    older.meaning = '旧释义'
+    const fresh = card('空', incomingDeck.id, 0)
+    fresh.id = 'card-空'
+    const merged = mergeBackup(
+      { decks: [deck], cards: [local], scripts: [], prefs: { ...defaultPrefs(), studyMode: 'gloss' } },
+      {
+        version: 1,
+        exportedAt: now.toISOString(),
+        decks: [deck, incomingDeck],
+        cards: [older, fresh],
+        scripts: [
+          {
+            id: 'paste-1',
+            title: '粘贴文本',
+            titleZh: '粘贴文本',
+            blurb: '',
+            lines: [{ type: 'prose', text: '朝の駅。' }],
+            sourceText: '朝の駅。',
+            createdAt: now.toISOString(),
+          },
+        ],
+        prefs: defaultPrefs(),
+      },
+    )
+    const kept = merged.cards.find((item) => item.lemma === '手紙')
+    expect(kept?.fsrs.reps).toBe(3)
+    expect(kept?.note).toBe('自己的注')
+    expect(kept?.meaning).toBe(local.meaning)
+    expect(merged.decks.map((item) => item.name)).toContain('旅行')
+    expect(merged.cards.some((item) => item.lemma === '空')).toBe(true)
+    expect(merged.scripts).toHaveLength(1)
+    expect(merged.prefs.studyMode).toBe('gloss')
+  })
+
+  it('names an empty file, a non-JSON file, and a file without the library', () => {
+    const empty = parseBackup('  ')
+    const broken = parseBackup('hello')
+    const shape = parseBackup('{"ok":true}')
+    expect(empty.ok).toBe(false)
+    expect(broken.ok).toBe(false)
+    expect(shape.ok).toBe(false)
+    if (!empty.ok) expect(empty.message).toBe('没有读到备份。')
+    if (!broken.ok) expect(broken.message).toBe('这份备份不是 JSON。')
+    if (!shape.ok) expect(shape.message).toBe('这份备份读不出来。')
+  })
+})

@@ -41,6 +41,9 @@ export type CardExample = {
   sentence: string
   sentenceReading: string
   speaker: string
+  scriptId?: string
+  scriptTitle?: string
+  lineIndex?: number
 }
 
 export type CardDraft = Omit<KnowledgeCard, 'id' | 'createdAt' | 'fsrs' | 'mode'>
@@ -119,7 +122,47 @@ export function listedExamples(
 
 export function reviewSentence(card: Pick<KnowledgeCard, 'examples' | 'sentence' | 'sentenceReading' | 'speaker'>): string {
   const examples = listedExamples(card)
+  if (examples.some((item) => item.sentence === card.sentence)) return card.sentence
   return examples[examples.length - 1]?.sentence ?? card.sentence
+}
+
+export function exampleCountLabel(count: number): string {
+  return `${count} 条例句`
+}
+
+export function selectExample(card: KnowledgeCard, index: number): KnowledgeCard {
+  const examples = listedExamples(card)
+  const chosen = examples[index]
+  if (!chosen || chosen.sentence === card.sentence) return card
+  return {
+    ...card,
+    examples,
+    sentence: chosen.sentence,
+    sentenceReading: chosen.sentenceReading,
+    speaker: chosen.speaker,
+    scriptId: chosen.scriptId ?? card.scriptId,
+    scriptTitle: chosen.scriptTitle || card.scriptTitle,
+    lineIndex: chosen.lineIndex ?? card.lineIndex,
+    fsrs: card.fsrs,
+  }
+}
+
+export function removeExample(card: KnowledgeCard, index: number): KnowledgeCard {
+  const examples = listedExamples(card)
+  if (examples.length <= 1 || index < 0 || index >= examples.length) return card
+  const next = examples.filter((_, item) => item !== index)
+  const chosen = next[Math.min(index, next.length - 1)]!
+  return {
+    ...card,
+    examples: next,
+    sentence: chosen.sentence,
+    sentenceReading: chosen.sentenceReading,
+    speaker: chosen.speaker,
+    scriptId: chosen.scriptId ?? card.scriptId,
+    scriptTitle: chosen.scriptTitle || card.scriptTitle,
+    lineIndex: chosen.lineIndex ?? card.lineIndex,
+    fsrs: card.fsrs,
+  }
 }
 
 export function exampleLabel(examples: { sentence: string }[], sentence: string): '收入此句' | '已收入此句' {
@@ -131,7 +174,16 @@ export function withFirstExample(draft: CardDraft): CardDraft {
   if (!draft.sentence) return draft
   return {
     ...draft,
-    examples: [{ sentence: draft.sentence, sentenceReading: draft.sentenceReading, speaker: draft.speaker }],
+    examples: [
+      {
+        sentence: draft.sentence,
+        sentenceReading: draft.sentenceReading,
+        speaker: draft.speaker,
+        scriptId: draft.scriptId,
+        scriptTitle: draft.scriptTitle,
+        lineIndex: draft.lineIndex,
+      },
+    ],
   }
 }
 

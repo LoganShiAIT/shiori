@@ -881,9 +881,41 @@ button {
   color: var(--ink-soft);
 }
 
-.deck-tools {
+.deck-tools,
+.backup-actions {
   display: flex;
   gap: 18px;
+}
+
+.backup-actions {
+  margin: 0 0 22px;
+}
+
+.deck-rename {
+  margin-left: 14px;
+}
+
+.example-list {
+  margin: 14px 0 0;
+}
+
+.example-count {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--brown);
+}
+
+.example-row {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin: 0;
+}
+
+.example-row .text-btn.is-current {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
 }
 
 .row {

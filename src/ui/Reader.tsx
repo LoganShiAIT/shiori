@@ -4,8 +4,10 @@ import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import {
   draftSentenceCard,
   draftWordCard,
+  exampleCountLabel,
   exampleLabel,
   listedExamples,
+  reviewSentence,
   prefillNewWord,
   withFirstExample,
   withNewWordFields,
@@ -296,6 +298,9 @@ export function Reader() {
       sentence: activeLine.text,
       sentenceReading: sentenceReading(activeTokens),
       speaker: activeLine.type === 'speech' ? activeLine.speaker : '',
+      scriptId: sample?.id ?? savedScript?.id,
+      scriptTitle: currentScriptTitle(),
+      lineIndex: selected?.line,
     }
   }
 
@@ -493,8 +498,27 @@ export function Reader() {
               )}
               <p className="meaning">{glossLine(activeToken, entry?.meanings)}</p>
               <p className="quote jp" lang="ja">
-                {activeLine.text}
+                {savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text}
               </p>
+              {savedCard && listedExamples(savedCard).length > 1 && (
+                <div className="example-list">
+                  <p className="example-count">{exampleCountLabel(listedExamples(savedCard).length)}</p>
+                  {listedExamples(savedCard).map((item, index) => (
+                    <p key={item.sentence} className="example-row">
+                      <button
+                        type="button"
+                        className={item.sentence === savedCard.sentence ? 'text-btn is-current' : 'text-btn'}
+                        onClick={() => library.selectExample(savedCard.id, index)}
+                      >
+                        {item.sentence}
+                      </button>
+                      <button type="button" className="text-btn" onClick={() => library.removeExample(savedCard.id, index)}>
+                        移出
+                      </button>
+                    </p>
+                  ))}
+                </div>
+              )}
               <p className="explain-body">{shownText}</p>
               {!wordSaved && activeToken && (
                 <CardEdit
@@ -542,7 +566,15 @@ export function Reader() {
               )}
               <label className="deck-pick">
                 收入到
-                <select className="quiet-select" value={activeDeckId} onChange={(event) => setDeckId(event.target.value)}>
+                <select
+                  className="quiet-select"
+                  value={savedCard?.deckId ?? activeDeckId}
+                  onChange={(event) => {
+                    const next = event.target.value
+                    setDeckId(next)
+                    if (savedCard && savedCard.deckId !== next) library.moveCard(savedCard.id, next)
+                  }}
+                >
                   {library.decks.map((deck) => (
                     <option key={deck.id} value={deck.id}>
                       {deck.name}
