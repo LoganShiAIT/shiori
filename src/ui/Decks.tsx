@@ -3,7 +3,7 @@ import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } fr
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { cardsInView, deckRowFinding, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
-import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
+import { canRemoveDeck, cardMovePrompt, deckRemovePrompt } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
@@ -29,6 +29,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmCardId, setConfirmCardId] = useState<string | null>(null)
+  const [confirmMove, setConfirmMove] = useState<{ cardId: string; deckId: string } | null>(null)
 
   const dueCount = library.cards.filter((card) => isSchedulableDue(card, now)).length
 
@@ -196,7 +197,6 @@ export function Decks({ go }: { go: (to: string) => void }) {
 
       {miss && (
         <div className="empty-stage left">
-          <p className="kicker">查找</p>
           <p className="empty-lead">{miss}</p>
         </div>
       )}
@@ -253,9 +253,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 </p>
               </div>
               <div className="deck-tools">
-                {cards.length === 0 ? (
-                  <span className="note-line deck-empty">还没有卡片。</span>
-                ) : (
+                {cards.length > 0 && (
                   <button type="button" className="text-btn" disabled={!href} onClick={() => href && go(href)}>
                     复习这一叠
                   </button>
@@ -273,28 +271,25 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 >
                   读入 TSV
                 </button>
-                {canRemoveDeck(library.decks.length) && (
-                  <button
-                    type="button"
-                    className="text-btn"
-                    onClick={() => {
-                      const prompt = deckRemovePrompt(library.cards.filter((card) => card.deckId === deck.id).length)
-                      if (!prompt) {
-                        void library.removeDeck(deck.id)
-                        return
-                      }
-                      setConfirmRemoveId(deck.id)
-                    }}
-                  >
+                {canRemoveDeck(library.decks.length) && confirmRemoveId !== deck.id && (
+                  <button type="button" className="text-btn" onClick={() => setConfirmRemoveId(deck.id)}>
                     移走
                   </button>
                 )}
               </div>
             </div>
+            {cards.length === 0 && <p className="note-line deck-empty">还没有卡片。</p>}
             {confirmRemoveId === deck.id && (
               <p className="note-line deck-confirm">
-                {deckRemovePrompt(library.cards.filter((card) => card.deckId === deck.id).length)}
-                <button type="button" className="text-btn" onClick={() => void library.removeDeck(deck.id)}>
+                {deckRemovePrompt(deck.name, library.cards.filter((card) => card.deckId === deck.id).length)}
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    void library.removeDeck(deck.id)
+                    setConfirmRemoveId(null)
+                  }}
+                >
                   移走
                 </button>
                 <button type="button" className="text-btn" onClick={() => setConfirmRemoveId(null)}>
@@ -336,12 +331,54 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     >
                       {card.suspended ? '恢复' : '搁置'}
                     </button>
+                    {library.decks
+                      .filter((item) => item.id !== deck.id)
+                      .map((item) =>
+                        confirmMove?.cardId === card.id && confirmMove.deckId === item.id ? null : (
+                          <button
+                            key={item.id}
+                            type="button"
+                            className="text-btn"
+                            onClick={() => {
+                              setConfirmCardId(null)
+                              setConfirmMove({ cardId: card.id, deckId: item.id })
+                            }}
+                          >
+                            移到「{item.name}」
+                          </button>
+                        ),
+                      )}
                     {confirmCardId !== card.id && (
-                      <button type="button" className="text-btn" onClick={() => setConfirmCardId(card.id)}>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          setConfirmMove(null)
+                          setConfirmCardId(card.id)
+                        }}
+                      >
                         移出
                       </button>
                     )}
                   </span>
+                  {confirmMove?.cardId === card.id && (
+                    <p className="note-line deck-confirm row-extra">
+                      {cardMovePrompt(card.lemma, library.decks.find((item) => item.id === confirmMove.deckId)?.name ?? '')}
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          library.moveCard(card.id, confirmMove.deckId)
+                          setConfirmMove(null)
+                        }}
+                      >
+                        移到
+                      </button>
+                      <button type="button" className="text-btn" onClick={() => setConfirmMove(null)}>
+                        取消
+                      </button>
+                    </p>
+                  )}
                   {confirmCardId === card.id && (
                     <p className="note-line deck-confirm row-extra">
                       {cardRemovePrompt(card.lemma)}

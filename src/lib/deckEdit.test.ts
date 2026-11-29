@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createKnowledgeCard, draftWordCard } from './cards.ts'
-import { canRemoveDeck, createDeckRecord, deckRemovePrompt, moveCard, removeDeck, renameDeck } from './deckEdit.ts'
+import { canRemoveDeck, cardMovePrompt, createDeckRecord, deckRemovePrompt, moveCard, removeDeck, renameDeck } from './deckEdit.ts'
 import { defaultDeck } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
@@ -36,6 +36,9 @@ describe('decks', () => {
     expect(moved.deckId).toBe('trip')
     expect(moved.fsrs).toBe(card.fsrs)
     expect(moved.lemma).toBe('手紙')
+    const after = [moved]
+    expect(after.filter((item) => item.deckId === home.id)).toEqual([])
+    expect(after.filter((item) => item.deckId === 'trip')).toEqual([moved])
     const cards = [{ deckId: home.id, lemma: '傘' }]
     expect(cards.filter((card) => card.deckId === created?.id)).toEqual([])
     const named = renameDeck([home, created!], home.id, '手边')
@@ -45,8 +48,9 @@ describe('decks', () => {
   })
 
   it('will not open a review of an empty deck, and will not remove the last deck', () => {
-    expect(deckRemovePrompt(0)).toBeNull()
-    expect(deckRemovePrompt(3)).toBe('这会移走这一叠里的 3 张。')
+    expect(deckRemovePrompt('旅行', 0)).toBe('这会移走「旅行」。里面还没有卡片。')
+    expect(deckRemovePrompt('手边', 1)).toBe('这会移走「手边」。里面的 1 张和复习进度也一起走。')
+    expect(cardMovePrompt('傘', '旅行')).toBe('这会把「傘」移到「旅行」。复习进度留着。')
     expect(canRemoveDeck(1)).toBe(false)
     expect(canRemoveDeck(2)).toBe(true)
     const home = defaultDeck(now)

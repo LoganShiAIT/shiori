@@ -25,9 +25,16 @@ export function canRemoveDeck(deckCount: number): boolean {
   return deckCount > 1
 }
 
-export function deckRemovePrompt(cardCount: number): string | null {
-  if (cardCount <= 0) return null
-  return `这会移走这一叠里的 ${cardCount} 张。`
+export function deckRemovePrompt(name: string, cardCount: number): string {
+  const title = name.trim() || '这一叠'
+  if (cardCount <= 0) return `这会移走「${title}」。里面还没有卡片。`
+  return `这会移走「${title}」。里面的 ${cardCount} 张和复习进度也一起走。`
+}
+
+export function cardMovePrompt(lemma: string, deckName: string): string {
+  const word = lemma.trim() ? `「${lemma.trim()}」` : '这张卡'
+  const deck = deckName.trim() || '那一叠'
+  return `这会把${word}移到「${deck}」。复习进度留着。`
 }
 
 export function removeDeck<T extends { id: string }, C extends { deckId: string }>(
