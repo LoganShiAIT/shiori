@@ -76,8 +76,41 @@ function withLexiconReading(token: AnalyzedToken): AnalyzedToken {
   return { ...token, reading: entry.reading, segments: alignFurigana(token.surface, entry.reading) }
 }
 
+/** 二人は counts people (ふたり). 二人前 stays ににん, and 二階 stays にかい. */
+function isPeoplePair(token: AnalyzedToken, next: AnalyzedToken | undefined, after: AnalyzedToken | undefined): boolean {
+  if (token.surface !== '二' || next?.surface !== '人') return false
+  if (!after) return true
+  return after.pos === '助詞' || after.pos === '記号' || after.pos === '助動詞'
+}
+
+function peoplePair(token: AnalyzedToken): AnalyzedToken {
+  const entry = lookupLex('二人', 'ふたり', '名詞', '一般')
+  const reading = entry?.reading || 'ふたり'
+  return {
+    ...token,
+    surface: '二人',
+    lemma: '二人',
+    reading,
+    pos: '名詞',
+    posDetail: '一般',
+    conjugatedType: '*',
+    conjugatedForm: '*',
+    segments: alignFurigana('二人', reading),
+    clickable: true,
+  }
+}
+
 export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
-  return tokens.map((token, index) => {
+  const out: AnalyzedToken[] = []
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]
+    if (!token) continue
+    const next = tokens[index + 1]
+    if (isPeoplePair(token, next, tokens[index + 2])) {
+      out.push(withLexiconReading(peoplePair(token)))
+      index += 1
+      continue
+    }
     const prev = tokens[index - 1]
     const prev2 = tokens[index - 2]
     const isMitai =
@@ -85,7 +118,7 @@ export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
       token.lemma === 'みたい' &&
       prev?.surface === 'て' &&
       (prev2?.pos === '動詞' || prev2?.pos === '形容詞')
-    const next = isMitai
+    const adjusted = isMitai
       ? {
           ...token,
           lemma: 'みる',
@@ -95,8 +128,9 @@ export function refineTokens(tokens: AnalyzedToken[]): AnalyzedToken[] {
           conjugatedForm: '基本形',
         }
       : token
-    return withLexiconReading(next)
-  })
+    out.push(withLexiconReading(adjusted))
+  }
+  return out
 }
 
 export function analyzeLine(tokenize: (text: string) => RawToken[], text: string): AnalyzedToken[] {

@@ -57,6 +57,31 @@ describe('sample lexicon', () => {
     expect(gate?.reading).toBe('いりぐち')
   })
 
+  it('reads 二人 as ふたり when the sentence is counting people', () => {
+    const line = '二人は濡れた傘を畳んでいる。'
+    const pair = analyzeLine(tokenize, line).find((token) => token.surface === '二人')
+    expect(pair?.reading).toBe('ふたり')
+    expect(pair?.segments.map((segment) => segment.ruby).filter(Boolean)).toEqual(['ふたり'])
+    const wrapped = analyzeLine(tokenize, '（雨。バス停の屋根の下で、二人は濡れた傘を畳んでいる。）').find(
+      (token) => token.surface === '二人',
+    )
+    expect(wrapped?.reading).toBe('ふたり')
+    for (const sample of SAMPLES) {
+      for (const row of sample.lines) {
+        if (!row.text.includes('二人')) continue
+        const found = analyzeLine(tokenize, row.text).find((token) => token.surface === '二人')
+        expect(found?.reading).toBe('ふたり')
+      }
+    }
+    const floor = analyzeLine(tokenize, '古本屋の二階。')
+    expect(floor.some((token) => token.reading === 'ふたり')).toBe(false)
+    expect(floor.find((token) => token.surface === '二')?.reading).toBe('に')
+    expect(floor.find((token) => token.surface === '階')?.reading).toBe('かい')
+    const portions = analyzeLine(tokenize, '二人前。')
+    expect(portions.some((token) => token.reading === 'ふたり')).toBe(false)
+    expect(portions.find((token) => token.surface === '二')?.reading).toBe('に')
+  })
+
   it('does not leave a content word as raw tokenizer output', () => {
     const bare: string[] = []
     for (const sample of SAMPLES) {
