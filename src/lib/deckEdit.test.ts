@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { createKnowledgeCard, draftWordCard } from './cards.ts'
-import { canRemoveDeck, cardMovePrompt, createDeckRecord, deckRemovePrompt, moveCard, removeDeck, renameDeck } from './deckEdit.ts'
+import {
+  addDeckId,
+  canRemoveDeck,
+  cardMovePrompt,
+  createDeckRecord,
+  deckPageMode,
+  deckRemovePrompt,
+  moveCard,
+  moveTargets,
+  removeDeck,
+  renameDeck,
+} from './deckEdit.ts'
 import { defaultDeck } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
 
@@ -45,6 +56,12 @@ describe('decks', () => {
     expect(named?.find((deck) => deck.id === home.id)?.name).toBe('手边')
     expect(cards.filter((card) => card.deckId === home.id).map((card) => card.lemma)).toEqual(['傘'])
     expect(cards.filter((card) => card.deckId === 'trip')).toEqual([])
+    expect(deckPageMode(0)).toBe('empty')
+    expect(deckPageMode(1)).toBe('decks')
+    expect(addDeckId('trip', [home, created!])).toBe('trip')
+    expect(addDeckId('missing', [home, created!])).toBe(home.id)
+    const night = createDeckRecord('夜读', [home, created!], now, 'night')!
+    expect(moveTargets(home.id, [home, created!, night]).map((deck) => deck.name)).toEqual(['旅行', '夜读'])
   })
 
   it('will not open a review of an empty deck, and will not remove the last deck', () => {

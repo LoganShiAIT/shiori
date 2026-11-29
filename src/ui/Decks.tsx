@@ -3,7 +3,7 @@ import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } fr
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { cardsInView, deckRowFinding, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
-import { canRemoveDeck, cardMovePrompt, deckRemovePrompt } from '../lib/deckEdit.ts'
+import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTargets } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
@@ -184,9 +184,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
         )}
       </header>
 
-      {library.cards.length === 0 && (
+      {deckPageMode(library.cards.length) === 'empty' && (
         <div className="empty-stage left">
-          <p className="kicker">书签</p>
           <p className="empty-lead">这一叠是空的。</p>
           <p className="empty-copy">在阅读里点一个词，收进来。</p>
           <button type="button" className="text-btn" onClick={() => go('/')}>
@@ -201,7 +200,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
       )}
 
-      {library.decks.map((deck) => {
+      {deckPageMode(library.cards.length) === 'decks' && library.decks.map((deck) => {
         const cards = cardsInView(library.cards, deck.id, query)
         if (query.trim() && cards.length === 0) return null
         const href = reviewHref(deck.id, cards, query)
@@ -331,9 +330,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     >
                       {card.suspended ? '恢复' : '搁置'}
                     </button>
-                    {library.decks
-                      .filter((item) => item.id !== deck.id)
-                      .map((item) =>
+                    {moveTargets(deck.id, library.decks).map((item) =>
                         confirmMove?.cardId === card.id && confirmMove.deckId === item.id ? null : (
                           <button
                             key={item.id}

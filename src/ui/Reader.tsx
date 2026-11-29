@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
+import { addDeckId } from '../lib/deckEdit.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import {
   draftSentenceCard,
@@ -205,9 +206,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
     }
   }, [selected, activeToken, activeLine, localExplanation])
 
-  const activeDeckId = library.decks.some((deck) => deck.id === deckId)
-    ? deckId
-    : (library.decks[0]?.id ?? deckId)
+  const activeDeckId = addDeckId(deckId, library.decks)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -770,24 +769,45 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   修改
                 </button>
               )}
-              <label className="deck-pick">
-                收入到
-                <select
-                  className="quiet-select"
-                  value={savedCard?.deckId ?? activeDeckId}
-                  onChange={(event) => {
-                    const next = event.target.value
-                    setDeckId(next)
-                    if (savedCard && savedCard.deckId !== next) library.moveCard(savedCard.id, next)
-                  }}
-                >
-                  {library.decks.map((deck) => (
-                    <option key={deck.id} value={deck.id}>
-                      {deck.name}
-                    </option>
+              {library.decks.length > 1 ? (
+                <p className="deck-pick">
+                  <span>收入到</span>
+                  {library.decks.map((item, index) => (
+                    <span key={item.id}>
+                      {index > 0 && <span className="scope-dot">·</span>}
+                      <button
+                        type="button"
+                        className={(savedCard?.deckId ?? activeDeckId) === item.id ? 'scope-btn is-active' : 'scope-btn'}
+                        onClick={() => {
+                          setDeckId(item.id)
+                          if (savedCard && savedCard.deckId !== item.id) library.moveCard(savedCard.id, item.id)
+                        }}
+                      >
+                        {item.name}
+                      </button>
+                    </span>
                   ))}
-                </select>
-              </label>
+                </p>
+              ) : (
+                <label className="deck-pick">
+                  收入到
+                  <select
+                    className="quiet-select"
+                    value={savedCard?.deckId ?? activeDeckId}
+                    onChange={(event) => {
+                      const next = event.target.value
+                      setDeckId(next)
+                      if (savedCard && savedCard.deckId !== next) library.moveCard(savedCard.id, next)
+                    }}
+                  >
+                    {library.decks.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </>
           ) : (
             <>

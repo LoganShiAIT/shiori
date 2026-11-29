@@ -25,6 +25,22 @@ export function canRemoveDeck(deckCount: number): boolean {
   return deckCount > 1
 }
 
+/** No cards: one empty page. Cards anywhere: list the decks, including an empty one. */
+export function deckPageMode(cardCount: number): 'empty' | 'decks' {
+  return cardCount === 0 ? 'empty' : 'decks'
+}
+
+/** A new card enters the deck the learner named, not always the first one. */
+export function addDeckId(chosen: string, decks: { id: string }[]): string {
+  if (decks.some((deck) => deck.id === chosen)) return chosen
+  return decks[0]?.id ?? chosen
+}
+
+/** Every other deck, so a third one is a choice and not dropped. */
+export function moveTargets<T extends { id: string }>(deckId: string, decks: T[]): T[] {
+  return decks.filter((deck) => deck.id !== deckId)
+}
+
 export function deckRemovePrompt(name: string, cardCount: number): string {
   const title = name.trim() || '这一叠'
   if (cardCount <= 0) return `这会移走「${title}」。里面还没有卡片。`
