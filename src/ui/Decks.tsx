@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
@@ -21,7 +21,10 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const tsvRef = useRef<HTMLInputElement>(null)
   const tsvDeckId = useRef<string>('')
-  const [now] = useState(() => new Date())
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    setNow(new Date())
+  }, [library.cards])
   const [query, setQuery] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
 

@@ -18,7 +18,9 @@ import {
   matchesDeckQuery,
   readerHref,
   readerJumpFor,
+  cardsForSource,
   reviewHref,
+  sourceTitles,
   sameSitting,
   savedLemmas,
 } from './deckActions.ts'
@@ -143,6 +145,24 @@ describe('saved gloss', () => {
     const now = new Date('2026-04-01T00:00:00.000Z')
     expect(dueHint('2026-04-01T00:10:00.000Z', now)).toBe('10分后到期')
     expect(dueHint('2026-03-01T00:00:00.000Z', now)).toBe('今日到期')
+  })
+})
+
+describe('cardsForSource', () => {
+  const cards = [
+    { scriptTitle: '図工室の窓', lemma: '職員', suspended: false, fsrs: { due: '2026-04-01T00:00:00.000Z' } },
+    { scriptTitle: '終電のホーム', lemma: '終電', suspended: false, fsrs: { due: '2026-05-01T00:00:00.000Z' } },
+  ]
+  const titleOf = (card: { scriptTitle: string }) => card.scriptTitle
+
+  it('narrows due cards and the full list to one manuscript', () => {
+    expect(sourceTitles(cards, titleOf)).toEqual(['図工室の窓', '終電のホーム'])
+    expect(cardsForSource(cards, null, titleOf)).toHaveLength(2)
+    const art = cardsForSource(cards, '図工室の窓', titleOf)
+    expect(art.map((card) => card.lemma)).toEqual(['職員'])
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    expect(art.filter((card) => !card.suspended && new Date(card.fsrs.due).getTime() <= now.getTime())).toHaveLength(1)
+    expect(cardsForSource(cards, '終電のホーム', titleOf).filter((card) => new Date(card.fsrs.due).getTime() <= now.getTime())).toHaveLength(0)
   })
 })
 

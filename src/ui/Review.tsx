@@ -4,11 +4,13 @@ import { clozeSpan } from '../lib/cloze.ts'
 import {
   applyUndo,
   canUndo,
+  cardsForSource,
   dueTodayLabel,
   liveUndoStack,
   readerHref,
   readerJumpFor,
   sameSitting,
+  sourceTitles,
   type ScriptRef,
   type StoredSitting,
   type UndoEntry,
@@ -45,6 +47,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const { tokenizer } = useTokenizer()
   const [scope, setScope] = useState<Scope>('due')
   const [deckId, setDeckId] = useState(() => new URLSearchParams(window.location.search).get('deck') || 'all')
+  const [source, setSource] = useState<string | null>(null)
   const [cardIds] = useState(() => {
     const raw = new URLSearchParams(window.location.search).get('cards')
     if (!raw) return null as Set<string> | null
@@ -78,12 +81,18 @@ export function Review({ go }: { go: (to: string) => void }) {
     [library.scripts],
   )
   const filterKey = cardIds ? [...cardIds].sort().join(',') : ''
-  const pool = library.cards.filter((card) => {
-    if (deckId !== 'all' && card.deckId !== deckId) return false
-    if (cardIds && !cardIds.has(card.id)) return false
-    return true
-  })
-  const sessionKey = `${scope}:${deckId}:${filterKey}:${library.ready}`
+  const titleOf = (card: KnowledgeCard) => manuscriptTitle(card, catalog)
+  const sources = sourceTitles(library.cards, titleOf)
+  const pool = cardsForSource(
+    library.cards.filter((card) => {
+      if (deckId !== 'all' && card.deckId !== deckId) return false
+      if (cardIds && !cardIds.has(card.id)) return false
+      return true
+    }),
+    source,
+    titleOf,
+  )
+  const sessionKey = `${scope}:${deckId}:${filterKey}:${source ?? ''}:${library.ready}`
 
   useEffect(() => {
     if (!library.ready || deckId === 'all') return
@@ -93,11 +102,15 @@ export function Review({ go }: { go: (to: string) => void }) {
   useEffect(() => {
     if (!library.ready) return
     const stamp = new Date()
-    const rows = cardsRef.current.filter((card) => {
-      if (deckId !== 'all' && card.deckId !== deckId) return false
-      if (cardIds && !cardIds.has(card.id)) return false
-      return true
-    })
+    const rows = cardsForSource(
+      cardsRef.current.filter((card) => {
+        if (deckId !== 'all' && card.deckId !== deckId) return false
+        if (cardIds && !cardIds.has(card.id)) return false
+        return true
+      }),
+      source,
+      (card) => manuscriptTitle(card, catalog),
+    )
     const dueNow = rows.filter((card) => isSchedulableDue(card, stamp)).length
     setAnchor(stamp.getTime())
     setSessionTotal(scope === 'due' ? dueNow : rows.length)
@@ -121,7 +134,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       setUndoStack([])
       setSittingRef.current(fresh)
     }
-  }, [sessionKey, deckId, scope, filterKey])
+  }, [sessionKey, deckId, scope, filterKey, source, catalog])
 
   const now = new Date(anchor)
   const queue = sortCards(scope === 'due' ? pool.filter((card) => isSchedulableDue(card, now)) : pool)
@@ -267,7 +280,7 @@ export function Review({ go }: { go: (to: string) => void }) {
               : `${Math.min(index + 1, queue.length)} / ${queue.length}`
             : ''}
           </p>
-          <p className="due-today">{dueTodayLabel(library.cards.filter((card) => isSchedulableDue(card, now)).length)}</p>
+          <p className="due-today">{dueTodayLabel(pool.filter((card) => isSchedulableDue(card, now)).length)}</p>
         </div>
         <div className="scope">
           <button type="button" className={scope === 'due' ? 'scope-btn is-active' : 'scope-btn'} onClick={() => setScope('due')}>
@@ -290,6 +303,23 @@ export function Review({ go }: { go: (to: string) => void }) {
           {library.decks.length <= 1 && deckName && <span className="deck-scope-label">{deckName}</span>}
         </div>
       </div>
+      {sources.length > 0 && (
+        <div className="source-row">
+          <button type="button" className={source ? 'scope-btn' : 'scope-btn is-active'} onClick={() => setSource(null)}>
+            全部原稿
+          </button>
+          {sources.map((title) => (
+            <button
+              key={title}
+              type="button"
+              className={source === title ? 'scope-btn is-active' : 'scope-btn'}
+              onClick={() => setSource(title)}
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="progress-track" aria-hidden="true">
         <span className="progress-fill" style={{ width: `${progress}%` }} />
       </div>

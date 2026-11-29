@@ -32,3 +32,7 @@ export function isDue(dueIso: string, now: Date): boolean {
 export function isSchedulableDue(card: { suspended?: boolean; fsrs: { due: string } }, now: Date): boolean {
   return !card.suspended && isDue(card.fsrs.due, now)
 }
+
+export function dueTodayCount(cards: { suspended?: boolean; fsrs: { due: string } }[], now: Date): number {
+  return cards.filter((card) => isSchedulableDue(card, now)).length
+}

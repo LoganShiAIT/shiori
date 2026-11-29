@@ -580,10 +580,24 @@ button {
   letter-spacing: 0.08em;
 }
 
-.scope {
+.scope,
+.source-row {
   display: flex;
   align-items: baseline;
   gap: 10px;
+}
+
+.source-row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.source-row .scope-btn {
+  max-width: 12em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .scope-btn {

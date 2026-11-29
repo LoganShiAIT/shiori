@@ -103,26 +103,28 @@ export function mergeAnkiRows(existing: KnowledgeCard[], rows: AnkiRow[], deckId
       const example: CardExample | null = row.sentence
         ? { sentence: row.sentence, sentenceReading: '', speaker: '', scriptTitle: row.source }
         : null
-      cards.push(
-        createKnowledgeCard(
-          withFirstExample({
-            deckId,
-            kind: 'word',
-            lemma: row.lemma,
-            reading: row.reading || row.lemma,
-            meaning: row.meaning || row.lemma,
-            sentence: row.sentence,
-            sentenceReading: '',
-            speaker: '',
-            scriptTitle: row.source || '',
-            explanation: row.explanation || '',
-            note: row.note?.trim() || undefined,
-            suspended: row.suspended || undefined,
-            examples: example ? [example] : undefined,
-          }),
-          now,
-        ),
+      const created = createKnowledgeCard(
+        withFirstExample({
+          deckId,
+          kind: 'word',
+          lemma: row.lemma,
+          reading: row.reading || row.lemma,
+          meaning: row.meaning || row.lemma,
+          sentence: row.sentence,
+          sentenceReading: '',
+          speaker: '',
+          scriptTitle: row.source || '',
+          explanation: row.explanation || '',
+          note: row.note?.trim() || undefined,
+          suspended: row.suspended || undefined,
+          examples: example ? [example] : undefined,
+        }),
+        now,
       )
+      cards.push({
+        ...created,
+        fsrs: { ...created.fsrs, due: now.toISOString(), reps: 0 },
+      })
       continue
     }
     const examples = [...(found.examples ?? [])]

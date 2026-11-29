@@ -65,6 +65,27 @@ export function dueTodayLabel(count: number): string {
   return `今日 ${count} 张到期`
 }
 
+export function sourceTitles<T extends { scriptId?: string; scriptTitle: string }>(
+  cards: T[],
+  titleOf: (card: T) => string,
+): string[] {
+  const titles: string[] = []
+  for (const card of cards) {
+    const title = titleOf(card)
+    if (title && !titles.includes(title)) titles.push(title)
+  }
+  return titles
+}
+
+export function cardsForSource<T extends { scriptId?: string; scriptTitle: string }>(
+  cards: T[],
+  source: string | null,
+  titleOf: (card: T) => string,
+): T[] {
+  if (!source) return cards
+  return cards.filter((card) => titleOf(card) === source)
+}
+
 export function matchesDeckQuery(card: { lemma: string; reading: string; meaning: string }, query: string): boolean {
   const needle = query.trim().toLocaleLowerCase()
   if (!needle) return true

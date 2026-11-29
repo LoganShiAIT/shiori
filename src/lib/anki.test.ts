@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BACKUP_SUCCESS, TSV_SUCCESS, mergeAnkiRows, parseAnkiTsv, toAnkiTsv } from './anki.ts'
+import { dueTodayCount } from './interval.ts'
 
 describe('toAnkiTsv', () => {
   it('writes a tab file Anki can import', () => {
@@ -52,6 +53,14 @@ describe('toAnkiTsv', () => {
     expect(kept.cards[0]?.meaning).toBe('新释义')
     expect(kept.cards[0]?.suspended).toBe(true)
     expect(kept.read).toBe(1)
+    const clock = new Date('2026-04-02T00:00:00.000Z')
+    const before = mergeAnkiRows([], [{ lemma: '職員', reading: 'しょくいん', meaning: '职员', sentence: '職員室。', deck: '书签' }], 'shiori', clock)
+    const after = mergeAnkiRows(before.cards, [{ lemma: '空', reading: 'そら', meaning: '天空', sentence: 'この空。', deck: '书签' }], 'shiori', clock)
+    const addedCard = after.cards.find((card) => card.lemma === '空')
+    expect(addedCard?.fsrs.reps).toBe(0)
+    expect(dueTodayCount(before.cards, clock)).toBe(1)
+    expect(dueTodayCount(after.cards, clock)).toBe(2)
+    expect(new Date(addedCard!.fsrs.due).getTime()).toBeLessThanOrEqual(clock.getTime())
   })
 
   it('names an empty file and a file that is not TSV', () => {
