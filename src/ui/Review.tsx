@@ -2,6 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { KnowledgeCard } from '../lib/cards.ts'
 import { formatInterval, isDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
+import {
+  emptyTally,
+  facePlan,
+  reviewPhase,
+  soonestDue,
+  STUDY_MODE_LABEL,
+  STUDY_MODES,
+  type SessionTally,
+  type StudyMode,
+} from '../lib/study.ts'
 import { analyzeLine, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
 import { RubyLine } from './Ruby.tsx'
@@ -24,6 +34,8 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [seen, setSeen] = useState(0)
   const [sessionTotal, setSessionTotal] = useState(0)
   const [anchor, setAnchor] = useState(() => Date.now())
+  const [studyMode, setStudyMode] = useState<StudyMode>('read')
+  const [tally, setTally] = useState<SessionTally>(emptyTally)
   const cardsRef = useRef(library.cards)
 
   useEffect(() => {
@@ -47,6 +59,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     setSeen(0)
     setIndex(0)
     setRevealed(false)
+    setTally(emptyTally())
   }, [sessionKey, deckId, scope])
 
   const now = new Date(anchor)
@@ -79,6 +92,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     library.grade(current.id, grade)
     setRevealed(false)
     setSeen((value) => value + 1)
+    setTally((value) => ({ ...value, reviewed: value.reviewed + 1, [grade]: value[grade] + 1 }))
     if (scope === 'all') setIndex((value) => value + 1)
   }
 
@@ -91,6 +105,17 @@ export function Review({ go }: { go: (to: string) => void }) {
   const total = sessionTotal || (scope === 'due' ? queue.length + seen : pool.length)
   const position = !current ? total : scope === 'due' ? Math.min(seen + 1, total) : Math.min(index + 1, queue.length)
   const progress = total > 0 ? Math.max(0, Math.min(100, (position / total) * 100)) : 0
+  const phase = reviewPhase({
+    poolCount: pool.length,
+    queueCount: queue.length,
+    seen,
+    scope,
+    index,
+  })
+  const nextDue = soonestDue(
+    pool.map((card) => card.fsrs.due),
+    now,
+  )
 
   if (!library.ready) {
     return <p className="loading">正在打开书签</p>
@@ -100,11 +125,13 @@ export function Review({ go }: { go: (to: string) => void }) {
     <section className="review">
       <div className="review-head">
         <p className="progress-count">
-          {queue.length > 0 && sessionTotal > 0
-            ? scope === 'due'
-              ? `${Math.min(seen + 1, sessionTotal)} / ${sessionTotal}`
-              : `${Math.min(index + 1, queue.length)} / ${queue.length}`
-            : '0 / 0'}
+          {phase === 'complete' && sessionTotal > 0
+            ? `${sessionTotal} / ${sessionTotal}`
+            : queue.length > 0 && (sessionTotal > 0 || pool.length > 0)
+              ? scope === 'due'
+                ? `${Math.min(seen + 1, Math.max(sessionTotal, queue.length))} / ${Math.max(sessionTotal, queue.length)}`
+                : `${Math.min(index + 1, queue.length)} / ${queue.length}`
+              : ''}
         </p>
         <div className="scope">
           <button type="button" className={scope === 'due' ? 'scope-btn is-active' : 'scope-btn'} onClick={() => setScope('due')}>
@@ -130,42 +157,70 @@ export function Review({ go }: { go: (to: string) => void }) {
       <div className="progress-track" aria-hidden="true">
         <span className="progress-fill" style={{ width: `${progress}%` }} />
       </div>
+      <div className="mode-row">
+        {STUDY_MODES.map((mode, modeIndex) => (
+          <span key={mode} className="mode-slot">
+            {modeIndex > 0 && <span className="scope-dot">·</span>}
+            <button
+              type="button"
+              className={studyMode === mode ? 'scope-btn is-active' : 'scope-btn'}
+              onClick={() => {
+                setStudyMode(mode)
+                setRevealed(false)
+              }}
+            >
+              {STUDY_MODE_LABEL[mode]}
+            </button>
+          </span>
+        ))}
+      </div>
 
-      {!current && pool.length === 0 && (
+      {phase === 'no-cards' && (
         <div className="empty-stage">
+          <p className="kicker">复习</p>
           <h1 className="empty-title">还没有卡片</h1>
-          <p className="empty-copy">回到阅读，点一个词，收进书签。</p>
+          <p className="empty-copy">先在阅读里点一个词，收进书签。</p>
           <button type="button" className="text-btn" onClick={() => go('/')}>
             去阅读
           </button>
         </div>
       )}
 
-      {!current && pool.length > 0 && scope === 'due' && seen === 0 && (
+      {phase === 'none-due' && (
         <div className="empty-stage">
-          <h1 className="empty-title">没有到期的卡片</h1>
-          <p className="empty-copy">这一叠还安稳。想现在过一遍，就看全部。</p>
+          <p className="kicker">到期</p>
+          <h1 className="empty-title">没有要看的卡片</h1>
+          <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '这一叠先歇着。'}</p>
           <button type="button" className="text-btn" onClick={openAll}>
-            复习全部
+            全部过一遍
           </button>
         </div>
       )}
 
-      {!current && (seen > 0 || (scope === 'all' && pool.length > 0)) && pool.length > 0 && (
-        <div className="empty-stage">
-          <h1 className="empty-title">{scope === 'due' ? '这一遍看完了' : '全部过完了'}</h1>
-          <p className="empty-copy">间隔已经记下。刷新之后还在。</p>
-          {scope === 'all' && (
-            <button type="button" className="text-btn" onClick={() => setIndex(0)}>
-              从头再看
-            </button>
-          )}
+      {phase === 'complete' && (
+        <div className="empty-stage session-end">
+          <p className="kicker">这一遍</p>
+          <h1 className="empty-title">看完了</h1>
+          <p className="session-count">{tally.reviewed}</p>
+          <p className="session-split">
+            重来 {tally.again} · 困难 {tally.hard} · 一般 {tally.good} · 容易 {tally.easy}
+          </p>
+          <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '书签里没有更后面的安排。'}</p>
+          <button type="button" className="text-btn" onClick={() => go('/')}>
+            回到阅读
+          </button>
         </div>
       )}
 
-      {current && (
+      {phase === 'card' && current && (
         <div className="review-stage">
-          <CardFace card={current} revealed={revealed} tokenizer={tokenizer} onReveal={() => setRevealed(true)} />
+          <CardFace
+            card={current}
+            mode={studyMode}
+            revealed={revealed}
+            tokenizer={tokenizer}
+            onReveal={() => setRevealed(true)}
+          />
           {revealed && (
             <div className="grades">
               {GRADE_ORDER.map((grade) => {
@@ -195,62 +250,62 @@ export function Review({ go }: { go: (to: string) => void }) {
 
 function CardFace({
   card,
+  mode,
   revealed,
   tokenizer,
   onReveal,
 }: {
   card: KnowledgeCard
+  mode: StudyMode
   revealed: boolean
   tokenizer: TokenizerLike | null
   onReveal: () => void
 }) {
+  const plan = facePlan(mode, revealed)
   const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), card.sentence) : []
   const meta = [card.scriptTitle, card.speaker].filter(Boolean).join(' · ')
-  const sentenceCard = card.kind === 'sentence'
-
-  const clozeAt = !sentenceCard && card.surface ? card.sentence.indexOf(card.surface) : -1
+  const clozeAt = card.surface ? card.sentence.indexOf(card.surface) : -1
+  const cloze = clozeAt >= 0 && card.surface && (
+    <>
+      {card.sentence.slice(0, clozeAt)}
+      <span className="blank" />
+      {card.sentence.slice(clozeAt + card.surface.length)}
+    </>
+  )
+  const sentenceNode =
+    revealed && tokens.length > 0 ? (
+      <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
+    ) : (
+      card.sentence
+    )
 
   return (
     <article className="review-card">
-      <p className="card-kicker">{sentenceCard ? '整句' : '词'}</p>
-      {!sentenceCard && (
+      <p className="card-kicker">{STUDY_MODE_LABEL[mode]}</p>
+      {plan.lemma && card.kind !== 'sentence' && (
         <h1 className="card-lemma jp" lang="ja">
           {card.lemma}
         </h1>
       )}
-      {!sentenceCard && (
+      {plan.reading && (
         <p className="card-reading kana" lang="ja">
           {card.reading}
         </p>
       )}
-      {sentenceCard && (
-        <div className="card-sentence is-hero jp" lang="ja">
-          {revealed && tokens.length > 0 ? (
-            <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
-          ) : (
-            card.sentence
-          )}
+      {plan.meaning && <p className="card-meaning">{card.meaning}</p>}
+      {plan.cloze && (
+        <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
+          {card.kind === 'sentence' ? card.sentence : cloze || card.sentence}
         </div>
       )}
-      {sentenceCard && revealed && (
-        <p className="card-reading kana" lang="ja">
-          {card.reading}
-        </p>
+      {plan.lemma && card.kind === 'sentence' && !plan.cloze && !plan.sentence && (
+        <h1 className="card-lemma jp is-sentence" lang="ja">
+          {card.sentence}
+        </h1>
       )}
-      {revealed && <p className="card-meaning">{card.meaning}</p>}
-      {!sentenceCard && (
+      {plan.sentence && (
         <div className="card-sentence jp" lang="ja">
-          {revealed && tokens.length > 0 ? (
-            <RubyLine tokens={tokens} selected={null} onSelect={() => undefined} />
-          ) : clozeAt >= 0 && card.surface ? (
-            <>
-              {card.sentence.slice(0, clozeAt)}
-              <span className="blank" />
-              {card.sentence.slice(clozeAt + card.surface.length)}
-            </>
-          ) : (
-            card.sentence
-          )}
+          {sentenceNode}
         </div>
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}

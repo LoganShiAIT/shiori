@@ -1,6 +1,7 @@
 import { summarizeContent, lookupLex } from './dictionary.ts'
 import { explainLocally, glossLine } from './explain.ts'
 import { emptyFsrs, gradeFsrs, type GradeName, type StoredFsrs } from './schedule.ts'
+import { DEFAULT_STUDY_MODE, type StudyMode } from './study.ts'
 import { sentenceReading, type AnalyzedToken } from './tokens.ts'
 
 export type CardKind = 'word' | 'sentence'
@@ -19,11 +20,12 @@ export type KnowledgeCard = {
   speaker: string
   scriptTitle: string
   explanation: string
+  mode: StudyMode
   createdAt: string
   fsrs: StoredFsrs
 }
 
-export type CardDraft = Omit<KnowledgeCard, 'id' | 'createdAt' | 'fsrs'>
+export type CardDraft = Omit<KnowledgeCard, 'id' | 'createdAt' | 'fsrs' | 'mode'>
 
 export type CardIdentity = Pick<KnowledgeCard, 'deckId' | 'kind' | 'lemma' | 'sentence'>
 
@@ -35,9 +37,15 @@ export function createKnowledgeCard(draft: CardDraft, now: Date, id: string = cr
   return {
     ...draft,
     id,
+    mode: DEFAULT_STUDY_MODE,
     createdAt: now.toISOString(),
     fsrs: emptyFsrs(now),
   }
+}
+
+export function withStudyMode(card: KnowledgeCard, mode: StudyMode): KnowledgeCard {
+  if (card.mode === mode) return card
+  return { ...card, mode }
 }
 
 export function applyGrade(card: KnowledgeCard, grade: GradeName, now: Date): KnowledgeCard {

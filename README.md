@@ -62,6 +62,7 @@ cp .env.example .env
 - `docs/screenshots/02-review-front.png` 复习正面
 - `docs/screenshots/03-review-back.png` 复习背面和四档
 - `docs/screenshots/04-deck-list.png` 牌组列表
+- `docs/screenshots/05-session-end.png` 这一遍看完之后
 
 ## 目录
 

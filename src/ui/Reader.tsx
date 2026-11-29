@@ -343,7 +343,7 @@ export function Reader() {
             <>
               <p className="kicker">旁注</p>
               <p className="empty-lead">点一个词。</p>
-              <p className="empty-note">读音、词性和这句里的讲法，写在旁边。</p>
+              <p className="empty-note">读音写在这里。还没选的时候，台词自己站着。</p>
             </>
           )}
         </div>

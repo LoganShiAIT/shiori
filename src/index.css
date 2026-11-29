@@ -634,6 +634,40 @@ button {
   color: var(--ink-soft);
 }
 
+.card-lemma.is-sentence {
+  font-size: 28px;
+  line-height: 1.7;
+}
+
+.session-count {
+  margin: 8px 0 0;
+  font-family: var(--serif);
+  font-size: 72px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.04em;
+}
+
+.session-split {
+  margin: 14px 0 8px;
+  font-size: 14px;
+  letter-spacing: 0.08em;
+  color: var(--brown);
+}
+
+.mode-row {
+  display: flex;
+  justify-content: center;
+  gap: 0;
+  margin-top: 22px;
+}
+
+.mode-slot {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
 .deck-intro {
   padding-top: 18px;
 }

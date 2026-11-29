@@ -63,7 +63,9 @@ export function Decks({ go }: { go: (to: string) => void }) {
 
       {library.cards.length === 0 && (
         <div className="empty-stage left">
-          <p className="empty-copy">还没有摘下来的卡片。在阅读里点一个词，把它收进书签。</p>
+          <p className="kicker">书签</p>
+          <p className="empty-lead">这一叠是空的。</p>
+          <p className="empty-copy">在阅读里点一个词，收进来。</p>
           <button type="button" className="text-btn" onClick={() => go('/')}>
             去阅读
           </button>
