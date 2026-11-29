@@ -1,4 +1,4 @@
-import { clozeTokenMarks, type ClozeSpan } from '../lib/cloze.ts'
+import { clozeSentenceBreak, clozeTokenMarks, type ClozeSpan } from '../lib/cloze.ts'
 import { reviewRuby, type FuriganaMode } from '../lib/furiganaMode.ts'
 import type { AnalyzedToken } from '../lib/tokens.ts'
 import { phraseGroups } from '../lib/wrap.ts'
@@ -18,14 +18,19 @@ export function RubyLine({
   blank?: ClozeSpan | null
   onSelect: (index: number) => void
 }) {
-  const groups = phraseGroups(tokens.map((token) => token.surface))
-  const marks = clozeTokenMarks(
-    tokens.map((token) => token.surface),
-    blank ?? null,
-  )
+  const surfaces = tokens.map((token) => token.surface)
+  const groups = phraseGroups(surfaces)
+  const marks = clozeTokenMarks(surfaces, blank ?? null)
+  const breakAt = clozeSentenceBreak(surfaces.join(''), blank)
+  const groupEnds: number[] = []
+  let cursor = 0
+  for (const group of groups) {
+    cursor += group.indexes.reduce((sum, index) => sum + (surfaces[index]?.length ?? 0), 0)
+    groupEnds.push(cursor)
+  }
   return (
     <span className="ruby-line" lang="ja">
-      {groups.map((group) => {
+      {groups.map((group, groupIndex) => {
         const nodes = group.indexes.map((index) => {
           const token = tokens[index]
           if (!token) return null
@@ -59,10 +64,12 @@ export function RubyLine({
             </button>
           )
         })
-        if (!group.keep) return nodes
+        const ownSentence = breakAt != null && groupEnds[groupIndex] === breakAt
+        if (!group.keep && !ownSentence) return nodes
         return (
           <span key={group.indexes[0]} className="keep-end">
             {nodes}
+            {ownSentence ? <br /> : null}
           </span>
         )
       })}

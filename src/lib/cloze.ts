@@ -22,21 +22,25 @@ export function clozeSpan(sentence: string, target: { lemma: string; surface?: s
   let end = at + needle.length
   while (start > 0 && isKanji(sentence.charAt(start - 1))) start -= 1
   while (end < sentence.length && isKanji(sentence.charAt(end))) end += 1
-  return absorbStrandedStop(sentence, { start, end })
+  return { start, end }
 }
 
+const PADDING = new Set([' ', '　', '。', '、', '！', '？', '…', '」', '』', '）', ')', '】', '］', '〉', '》'])
+
 /**
- * A blank that is the whole phrase must not leave 。 sitting after it.
- * 今日は雨。 keeps its period, because the phrase still has words.
+ * When the blank is a whole sentence, break after its 。 so the next sentence
+ * starts on the next line. The period stays. 今日は雨。 does not break early.
  */
-export function absorbStrandedStop(sentence: string, span: ClozeSpan): ClozeSpan {
-  if (sentence.charAt(span.end) !== '。') return span
+export function clozeSentenceBreak(sentence: string, span: ClozeSpan | null): number | null {
+  if (!span || sentence.charAt(span.end) !== '。') return null
+  const rest = sentence.slice(span.end + 1)
+  if (![...rest].some((char) => !OPENING.has(char) && !PADDING.has(char))) return null
   for (let i = span.start - 1; i >= 0; i -= 1) {
     const char = sentence.charAt(i)
     if (char === '。' || char === '！' || char === '？') break
-    if (!OPENING.has(char)) return span
+    if (!OPENING.has(char)) return null
   }
-  return { start: span.start, end: span.end + 1 }
+  return span.end + 1
 }
 
 /** The blanked word is not a readable token. Neighbors stay text. */

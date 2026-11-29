@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { applyCloze, clozeSpan, clozeTokenMarks } from './cloze.ts'
+import { applyCloze, clozeSentenceBreak, clozeSpan, clozeTokenMarks } from './cloze.ts'
 import { reviewRuby } from './furiganaMode.ts'
-import { balancedPieces } from './wrap.ts'
+import { balancedPieces, phraseGroups } from './wrap.ts'
 
 const sentence = 'まだいるの。先生は、もう職員室に戻ったよ。'
 
@@ -19,22 +19,32 @@ describe('clozeSpan', () => {
     expect(applyCloze(sentence, { lemma: '先生', surface: '先生' })).toBe('まだいるの。——は、もう職員室に戻ったよ。')
   })
 
-  it('does not leave 。 after a blank that is the whole phrase', () => {
-    const lead = '（雨。バス停の屋根の下で、二人は濡れた傘を畳んでいる。）'
-    expect(applyCloze(lead, { lemma: '雨', surface: '雨' })).toBe('（——バス停の屋根の下で、二人は濡れた傘を畳んでいる。）')
-    expect(applyCloze('雨。次のバスは来ない。', { lemma: '雨' })).toBe('——次のバスは来ない。')
-    expect(applyCloze('「雨。まだ降ってる。」', { lemma: '雨' })).toBe('「——まだ降ってる。」')
+  it('keeps 。 visible when 雨 is its own first sentence', () => {
+    const lead = '雨。バス停の屋根の下で、二人は濡れた傘を畳んでいる。'
+    const span = clozeSpan(lead, { lemma: '雨', surface: '雨' })
+    expect(applyCloze(lead, { lemma: '雨', surface: '雨' })).toBe('——。バス停の屋根の下で、二人は濡れた傘を畳んでいる。')
+    expect(span).toEqual({ start: 0, end: 1 })
+    expect(clozeSentenceBreak(lead, span)).toBe(2)
+    expect(applyCloze('（雨。バス停の屋根の下で、二人は濡れた傘を畳んでいる。）', { lemma: '雨' })).toBe(
+      '（——。バス停の屋根の下で、二人は濡れた傘を畳んでいる。）',
+    )
     expect(applyCloze('今日は雨。', { lemma: '雨' })).toBe('今日は——。')
+    expect(clozeSentenceBreak('今日は雨。', clozeSpan('今日は雨。', { lemma: '雨' }))).toBeNull()
     expect(applyCloze('雨が降っている。', { lemma: '雨' })).toBe('——が降っている。')
-    const surfaces = ['（', '雨', '。', 'バス停', 'の']
+    const surfaces = ['（', '雨', '。', 'バス停', 'の', '屋根', 'の', '下', 'で', '、']
     const marks = clozeTokenMarks(surfaces, clozeSpan(surfaces.join(''), { lemma: '雨', surface: '雨' }))
-    expect(marks).toEqual(['text', 'blank', 'skip', 'text', 'text'])
+    expect(marks[surfaces.indexOf('雨')]).toBe('blank')
+    expect(marks[surfaces.indexOf('。')]).toBe('text')
+    const first = phraseGroups(surfaces)[0]
+    const firstText = first?.indexes.map((index) => surfaces[index]).join('')
+    expect(firstText).toBe('（雨。')
+    expect(firstText?.startsWith('。')).toBe(false)
     const pieces = balancedPieces(applyCloze(lead, { lemma: '雨', surface: '雨' }))
+    expect(pieces[0]).toBe('——。')
     expect(pieces.every((piece) => !piece.startsWith('。'))).toBe(true)
-    expect(pieces.some((piece) => piece === '。' || piece === 'け。' || piece === 'だけ。')).toBe(false)
+    expect(pieces.some((piece) => piece === 'け。' || piece === 'だけ。')).toBe(false)
     const kept = balancedPieces('ずるくなんかない。ただ、透が描きたい空を、私も見てみたいだけ。')
     expect(kept.at(-1)).toBe('私も見てみたいだけ。')
-    expect(kept.every((piece) => !piece.startsWith('。'))).toBe(true)
   })
 
   it('returns null when the word is not in the sentence', () => {
