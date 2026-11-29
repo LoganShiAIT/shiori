@@ -323,6 +323,10 @@ button {
   font-family: var(--serif);
 }
 
+.keep-end {
+  white-space: nowrap;
+}
+
 .ruby-line ruby {
   ruby-position: over;
 }
@@ -889,10 +893,35 @@ button {
 
 .card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   align-items: baseline;
-  gap: 22px;
+  gap: 8px 22px;
   margin-top: 28px;
+}
+
+.card-actions .text-btn,
+.card-actions .reveal {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.headword {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.card-headword {
+  justify-content: center;
+}
+
+.speak {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--brown);
+  white-space: nowrap;
 }
 
 .card-source,

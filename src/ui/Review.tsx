@@ -34,6 +34,7 @@ import {
 import { analyzeLine, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
 import { RubyLine } from './Ruby.tsx'
+import { SpeakButton } from './Speak.tsx'
 import { useTokenizer } from './useTokenizer.ts'
 import type { TokenizerLike } from '../lib/browserTokenizer.ts'
 
@@ -513,9 +514,12 @@ function CardFace({
     <article className="review-card">
       <p className="card-kicker">{STUDY_MODE_LABEL[mode]}</p>
       {plan.lemma && card.kind !== 'sentence' && (
-        <h1 className="card-lemma jp" lang="ja">
-          {card.lemma}
-        </h1>
+        <div className="headword card-headword">
+          <h1 className="card-lemma jp" lang="ja">
+            {card.lemma}
+          </h1>
+          <SpeakButton text={card.lemma} label="朗读" />
+        </div>
       )}
       {plan.reading && (
         <p className="card-reading kana" lang="ja">
@@ -527,6 +531,7 @@ function CardFace({
       {plan.cloze && (
         <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
           {card.kind === 'sentence' ? sentence : cloze || sentence}
+          {sentence.trim() && <SpeakButton text={sentence} label="读这句" />}
         </div>
       )}
       {plan.lemma && card.kind === 'sentence' && !plan.cloze && !plan.sentence && (
@@ -537,6 +542,7 @@ function CardFace({
       {plan.sentence && (
         <div className="card-sentence jp" lang="ja">
           {sentenceNode}
+          {sentence.trim() && <SpeakButton text={sentence} label="读这句" />}
         </div>
       )}
       {revealed && card.explanation && <p className="card-explain">{card.explanation}</p>}

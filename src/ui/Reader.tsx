@@ -40,6 +40,7 @@ import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
 import { RubyLine } from './Ruby.tsx'
+import { SpeakButton } from './Speak.tsx'
 import { useTokenizer } from './useTokenizer.ts'
 
 type SourceId = string
@@ -525,9 +526,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
           {activeToken && activeLine ? (
             <>
               <p className="kicker">{shownLabel}</p>
-              <h2 className="lemma jp" lang="ja">
-                {activeToken.lemma}
-              </h2>
+              <div className="headword">
+                <h2 className="lemma jp" lang="ja">
+                  {activeToken.lemma}
+                </h2>
+                <SpeakButton text={activeToken.lemma} label="朗读" />
+              </div>
               {entry?.reading && entry.reading !== activeToken.lemma && (
                 <p className="reading kana" lang="ja">
                   {entry.reading}
@@ -548,6 +552,10 @@ export function Reader({ go }: { go: (to: string) => void }) {
               <p className="quote jp" lang="ja">
                 {savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text}
               </p>
+              <SpeakButton
+                text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text}
+                label="读这句"
+              />
               {savedCard && listedExamples(savedCard).length > 1 && (
                 <div className="example-list">
                   <p className="example-count">{exampleCountLabel(listedExamples(savedCard).length)}</p>
