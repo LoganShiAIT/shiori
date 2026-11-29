@@ -152,7 +152,7 @@ describe('sample lexicon', () => {
 
     const pair = spoken('（雨。バス停の屋根の下で、二人は濡れた傘を畳んでいる。）', '二人')
     expect(pair.word).toBe('ふたり')
-    expect(pair.sentence).toBe('（あめ。ばすていのやねのしたで、ふたりはぬれたかさをたたんでいる。）')
+    expect(pair.sentence).toBe('あめ。ばすていのやねのしたで、ふたりはぬれたかさをたたんでいる。')
     expect(pair.sentence).toContain('ばすていのやねのしたで、')
     expect(pair.sentence).not.toContain('ににん')
 
@@ -163,7 +163,7 @@ describe('sample lexicon', () => {
 
     const spine = spoken('（古本屋の二階。埃っぽい光が、段ボールの背表紙を照らしている。）', '背表紙')
     expect(spine.word).toBe('せびょうし')
-    expect(spine.sentence).toBe('（ふるほんやのにかい。ほこりっぽいひかりが、だんぼーるのせびょうしをてらしている。）')
+    expect(spine.sentence).toBe('ふるほんやのにかい。ほこりっぽいひかりが、だんぼーるのせびょうしをてらしている。')
     expect(spine.sentence).toContain('ほこりっぽいひかりが、')
     expect(spine.sentence).not.toContain('ひょうし')
 

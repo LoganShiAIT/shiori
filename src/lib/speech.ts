@@ -50,8 +50,18 @@ export function readingSpeech(reading: string, written = ''): string {
   return written.trim()
 }
 
-export function speechRequest(text: string, available: boolean): SpeechUtterance | null {
+/** Stage directions are wrapped in fullwidth parentheses. The ja-JP voice speaks those marks. */
+export function withoutWrappingParens(text: string): string {
   const trimmed = text.trim()
+  if (trimmed.startsWith('（') && trimmed.endsWith('）')) {
+    const inner = trimmed.slice(1, -1).trim()
+    if (inner) return inner
+  }
+  return trimmed
+}
+
+export function speechRequest(text: string, available: boolean): SpeechUtterance | null {
+  const trimmed = withoutWrappingParens(text)
   if (!available || !trimmed) return null
   return { text: trimmed, lang: SPEECH_LANG }
 }
