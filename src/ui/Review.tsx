@@ -32,9 +32,10 @@ import {
   type SessionTally,
   type StudyMode,
 } from '../lib/study.ts'
-import { browserSpeech, reviewSpeechChange, stopSpeech } from '../lib/speech.ts'
+import { browserSpeech, haltSpeech, reviewSpeechChange } from '../lib/speech.ts'
 import { analyzeLine, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
+import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
 import { SpeakButton } from './Speak.tsx'
 import { useTokenizer } from './useTokenizer.ts'
@@ -140,11 +141,11 @@ export function Review({ go }: { go: (to: string) => void }) {
 
   useEffect(() => {
     const next = { cardId: current?.id ?? '', mode: studyMode }
-    if (reviewSpeechChange(speechContext.current, next)) stopSpeech(browserSpeech())
+    if (reviewSpeechChange(speechContext.current, next)) haltSpeech(browserSpeech())
     speechContext.current = next
   }, [current?.id, studyMode])
 
-  useEffect(() => () => stopSpeech(browserSpeech()), [])
+  useEffect(() => () => haltSpeech(browserSpeech()), [])
 
   useEffect(() => {
     if (library.ready) setStudyMode(library.studyMode)
@@ -498,13 +499,7 @@ function CardFace({
   const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), sentence) : []
   const meta = sourceLine(manuscriptTitle(card, scripts), card.speaker)
   const span = card.kind === 'word' ? clozeSpan(sentence, { lemma: card.lemma, surface: card.surface }) : null
-  const cloze = span && (
-    <>
-      {sentence.slice(0, span.start)}
-      <span className="blank" />
-      {sentence.slice(span.end)}
-    </>
-  )
+  const cloze = span && <PhraseText text={sentence} blank={span} />
   const sourceJump = readerJumpFor(card, scripts)
   const returnHref = returnToScriptHref(card, scripts)
   const examples = listedExamples(card)

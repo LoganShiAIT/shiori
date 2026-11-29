@@ -1,6 +1,6 @@
 import { showRuby, type FuriganaMode } from '../lib/furiganaMode.ts'
-import { closingMarkGroups } from '../lib/speech.ts'
 import type { AnalyzedToken } from '../lib/tokens.ts'
+import { phraseGroups } from '../lib/wrap.ts'
 
 export function RubyLine({
   tokens,
@@ -15,11 +15,11 @@ export function RubyLine({
   furigana?: FuriganaMode
   onSelect: (index: number) => void
 }) {
-  const groups = closingMarkGroups(tokens.map((token) => token.surface))
+  const groups = phraseGroups(tokens.map((token) => token.surface))
   return (
     <span className="ruby-line" lang="ja">
-      {groups.map((indexes) => {
-        const nodes = indexes.map((index) => {
+      {groups.map((group) => {
+        const nodes = group.indexes.map((index) => {
           const token = tokens[index]
           if (!token) return null
           const rubyOn = showRuby(furigana, token.lemma, saved ?? new Set())
@@ -49,9 +49,9 @@ export function RubyLine({
             </button>
           )
         })
-        if (indexes.length < 2) return nodes
+        if (!group.keep) return nodes
         return (
-          <span key={indexes[0]} className="keep-end">
+          <span key={group.indexes[0]} className="keep-end">
             {nodes}
           </span>
         )

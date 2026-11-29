@@ -4,6 +4,11 @@ import {
   canSpeak,
   closingMarkGroups,
   reviewSpeechChange,
+  getSpeechPhase,
+  haltSpeech,
+  playSpeech,
+  resetSpeechPhase,
+  speechLabel,
   speechRequest,
   speakText,
   stopSpeech,
@@ -68,6 +73,45 @@ describe('speech', () => {
     stopSpeech(sink)
     expect(events.at(-1)).toBe('cancel')
     expect(() => stopSpeech(null)).not.toThrow()
+  })
+
+  it('shows 停止 while that control is playing, then returns to 朗读 or 读这句', () => {
+    resetSpeechPhase()
+    const events: string[] = []
+    const sink: SpeechSink = {
+      cancel: () => {
+        events.push('cancel')
+      },
+      speak: (utterance) => {
+        events.push(utterance.text)
+      },
+    }
+    const word = '朗读:空'
+    const sentence = '读这句:空を見る。'
+    expect(speechLabel('朗读', getSpeechPhase(), word)).toBe('朗读')
+    expect(playSpeech(word, sink, '空')).toBe(true)
+    expect(speechLabel('朗读', getSpeechPhase(), word)).toBe('停止')
+    expect(speechLabel('读这句', getSpeechPhase(), sentence)).toBe('读这句')
+    expect(playSpeech(sentence, sink, '空を見る。')).toBe(true)
+    expect(speechLabel('朗读', getSpeechPhase(), word)).toBe('朗读')
+    expect(speechLabel('读这句', getSpeechPhase(), sentence)).toBe('停止')
+    expect(events).toEqual(['cancel', '空', 'cancel', '空を見る。'])
+    haltSpeech(sink)
+    expect(speechLabel('读这句', getSpeechPhase(), sentence)).toBe('读这句')
+    expect(events.at(-1)).toBe('cancel')
+    expect(playSpeech(word, null, '空')).toBe(false)
+    expect(getSpeechPhase().id).toBeNull()
+    let finish: () => void = () => undefined
+    const ending: SpeechSink = {
+      speak: (_utterance, hooks) => {
+        finish = () => hooks?.onend?.()
+      },
+    }
+    expect(playSpeech(word, ending, '空')).toBe(true)
+    expect(speechLabel('朗读', getSpeechPhase(), word)).toBe('停止')
+    finish()
+    expect(speechLabel('朗读', getSpeechPhase(), word)).toBe('朗读')
+    resetSpeechPhase()
   })
 
   it('stays quiet when speech is unavailable or there is nothing to read', () => {

@@ -2,9 +2,27 @@ export const SPEECH_LANG = 'ja-JP'
 
 export type SpeechUtterance = { text: string; lang: typeof SPEECH_LANG }
 
+export type SpeechHooks = { onend?: () => void }
+
 export type SpeechSink = {
-  speak: (utterance: SpeechUtterance) => void
+  speak: (utterance: SpeechUtterance, hooks?: SpeechHooks) => void
   cancel?: () => void
+}
+
+export type SpeechPhase = { id: string | null }
+
+export function speechLabel(idle: '朗读' | '读这句', phase: SpeechPhase, id: string): '朗读' | '读这句' | '停止' {
+  return phase.id === id ? '停止' : idle
+}
+
+export function reduceSpeech(
+  phase: SpeechPhase,
+  action: { type: 'start'; id: string } | { type: 'stop' } | { type: 'end'; id: string },
+): SpeechPhase {
+  if (action.type === 'start') return { id: action.id }
+  if (action.type === 'stop') return { id: null }
+  if (action.type === 'end' && phase.id === action.id) return { id: null }
+  return phase
 }
 
 const CLOSING = new Set(['。', '、', '！', '？', '…', '」', '』', '）', ')'])
@@ -55,16 +73,58 @@ export function reviewSpeechChange(
   return null
 }
 
-export function speakText(sink: SpeechSink | null | undefined, text: string): boolean {
+export function speakText(sink: SpeechSink | null | undefined, text: string, hooks?: SpeechHooks): boolean {
   const request = speechRequest(text, canSpeak(sink))
   if (!request || !sink) return false
   stopSpeech(sink)
   try {
-    sink.speak(request)
+    sink.speak(request, hooks)
     return true
   } catch {
     return false
   }
+}
+
+let phase: SpeechPhase = { id: null }
+const listeners = new Set<() => void>()
+
+export function getSpeechPhase(): SpeechPhase {
+  return phase
+}
+
+export function resetSpeechPhase(): void {
+  phase = { id: null }
+  listeners.forEach((listener) => listener())
+}
+
+export function subscribeSpeech(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+function setPhase(next: SpeechPhase) {
+  phase = next
+  listeners.forEach((listener) => listener())
+}
+
+export function playSpeech(id: string, sink: SpeechSink | null | undefined, text: string): boolean {
+  if (!speechRequest(text, canSpeak(sink))) return false
+  setPhase(reduceSpeech(phase, { type: 'start', id }))
+  const ok = speakText(sink, text, { onend: () => endSpeech(id) })
+  if (!ok) {
+    setPhase({ id: null })
+    return false
+  }
+  return true
+}
+
+export function haltSpeech(sink: SpeechSink | null | undefined): void {
+  stopSpeech(sink)
+  setPhase(reduceSpeech(phase, { type: 'stop' }))
+}
+
+export function endSpeech(id: string): void {
+  setPhase(reduceSpeech(phase, { type: 'end', id }))
 }
 
 export function browserSpeech(): SpeechSink | null {
@@ -73,9 +133,10 @@ export function browserSpeech(): SpeechSink | null {
   if (!synth || typeof synth.speak !== 'function' || typeof SpeechSynthesisUtterance === 'undefined') return null
   return {
     cancel: () => synth.cancel(),
-    speak: (utterance) => {
+    speak: (utterance, hooks) => {
       const next = new SpeechSynthesisUtterance(utterance.text)
       next.lang = utterance.lang
+      next.onend = () => hooks?.onend?.()
       synth.speak(next)
     },
   }

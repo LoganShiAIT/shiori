@@ -35,11 +35,12 @@ import {
 } from '../lib/paste.ts'
 import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
-import { browserSpeech, stopSpeech } from '../lib/speech.ts'
+import { browserSpeech, haltSpeech } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
+import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
 import { SpeakButton } from './Speak.tsx'
 import { useTokenizer } from './useTokenizer.ts'
@@ -81,7 +82,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
     return lines.map((line) => analyzeLine((text) => tokenizer.tokenize(text), lineText(line)))
   }, [tokenizer, lines])
 
-  useEffect(() => () => stopSpeech(browserSpeech()), [])
+  useEffect(() => () => haltSpeech(browserSpeech()), [])
 
   useEffect(() => {
     if (!jump || jump.scriptId !== source || !tokenizer) return
@@ -553,7 +554,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
               )}
               <p className="meaning">{glossLine(activeToken, entry?.meanings)}</p>
               <p className="quote jp" lang="ja">
-                {savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text}
+                <PhraseText text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text} />
               </p>
               <SpeakButton
                 text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text}
@@ -570,7 +571,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                         className={item.sentence === savedCard.sentence ? 'text-btn is-current' : 'text-btn'}
                         onClick={() => library.selectExample(savedCard.id, index)}
                       >
-                        {item.sentence}
+                        <PhraseText text={item.sentence} />
                       </button>
                       {dropExample !== index && (
                         <button type="button" className="text-btn" onClick={() => setDropExample(index)}>
