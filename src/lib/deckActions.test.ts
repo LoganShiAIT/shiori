@@ -15,6 +15,7 @@ import {
   canUndo,
   cardsInView,
   liveUndoStack,
+  deckRowFinding,
   matchesDeckQuery,
   readerHref,
   readerJumpFor,
@@ -189,6 +190,15 @@ describe('filtered deck actions', () => {
     { id: 'b', deckId: 'shiori', lemma: '先生', reading: 'せんせい', meaning: '老师' },
     { id: 'c', deckId: 'other', lemma: '先生', reading: 'せんせい', meaning: '老师' },
   ]
+
+  it('shows the card’s own gloss and the paste title, not an old lexicon line', () => {
+    const found = deckRowFinding(
+      { meaning: '雨伞\n不要用词表里的伞', scriptId: 'paste-rain', scriptTitle: '伞を閉じよう。' },
+      [{ id: 'paste-rain', title: '雨停了', lines: [{ text: '傘を閉じよう。' }] }],
+    )
+    expect(found.meaning).toBe('雨伞')
+    expect(found.source).toBe('雨停了')
+  })
 
   it('reviews and exports only the visible cards, and refuses an empty filter', () => {
     expect(cardsInView(cards, 'shiori', '先生').map((card) => card.id)).toEqual(['b'])

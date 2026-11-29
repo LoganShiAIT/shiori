@@ -2,7 +2,7 @@ import { draftWordCard, prefillNewWord, withFirstExample, withNewWordFields, typ
 import { explainLocally } from './explain.ts'
 import { lookupLex } from './dictionary.ts'
 import { formatInterval, isDue } from './interval.ts'
-import { cardInSource, scriptForCard } from './paste.ts'
+import { cardInSource, manuscriptTitle, scriptForCard } from './paste.ts'
 import { soonestDue } from './study.ts'
 import type { GradeName } from './schedule.ts'
 import type { AnalyzedToken } from './tokens.ts'
@@ -86,6 +86,17 @@ export function cardsForSource<T extends { scriptId?: string; scriptTitle: strin
 ): T[] {
   if (!source) return cards
   return cards.filter((card) => titleOf(card) === source)
+}
+
+/** The deck row uses the meaning stored on the card, and the manuscript’s current title. */
+export function deckRowFinding(
+  card: { meaning: string; scriptId?: string; scriptTitle: string },
+  scripts: { id: string; title: string; lines: { text: string }[] }[],
+): { meaning: string; source: string } {
+  return {
+    meaning: card.meaning.split('\n')[0]?.trim() ?? '',
+    source: manuscriptTitle(card, scripts),
+  }
 }
 
 export function matchesDeckQuery(card: { lemma: string; reading: string; meaning: string }, query: string): boolean {

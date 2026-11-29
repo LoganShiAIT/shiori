@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
-import { cardsInView, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
+import { cardsInView, deckRowFinding, dueTodayLabel, matchesDeckQuery, reviewHref } from '../lib/deckActions.ts'
 import { canRemoveDeck, deckRemovePrompt } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
@@ -297,6 +297,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
             )}
             {cards.map((card) => {
               const open = openId === card.id
+              const finding = deckRowFinding(card, library.scripts)
               return (
                 <div key={card.id} className="row">
                   <button
@@ -312,8 +313,9 @@ export function Decks({ go }: { go: (to: string) => void }) {
                       <span className="kana" lang="ja">
                         {card.reading}
                       </span>
-                      {card.meaning ? `　${card.meaning.split('\n')[0]}` : ''}
+                      {finding.meaning ? `　${finding.meaning}` : ''}
                     </span>
+                    {finding.source && <span className="row-when">{finding.source}</span>}
                   </button>
                   <span className="row-side">
                     <span className="row-when">{deckDueLabel(card, now)}</span>
