@@ -39,7 +39,7 @@ import {
 } from '../lib/paste.ts'
 import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
-import { browserSpeech, haltSpeech } from '../lib/speech.ts'
+import { browserSpeech, haltSpeech, readingSpeech } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -680,7 +680,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 <h2 className="lemma jp" lang="ja">
                   {activeToken.lemma}
                 </h2>
-                <SpeakButton text={activeToken.lemma} label="朗读" />
+                <SpeakButton text={readingSpeech(activeToken.reading, activeToken.lemma)} label="朗读" />
               </div>
               {entry?.reading && entry.reading !== activeToken.lemma && (
                 <p className="reading kana" lang="ja">
@@ -703,7 +703,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 <PhraseText text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text} />
               </p>
               <SpeakButton
-                text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text}
+                text={
+                  savedCard && listedExamples(savedCard).length > 1
+                    ? readingSpeech(
+                        listedExamples(savedCard).find((item) => item.sentence === reviewSentence(savedCard))
+                          ?.sentenceReading ?? '',
+                        reviewSentence(savedCard),
+                      )
+                    : activeTokens
+                      ? sentenceReading(activeTokens)
+                      : activeLine.text
+                }
                 label="读这句"
               />
               {savedCard && listedExamples(savedCard).length > 1 && (

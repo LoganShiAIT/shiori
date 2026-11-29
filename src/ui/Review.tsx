@@ -37,8 +37,8 @@ import {
   type StudyMode,
 } from '../lib/study.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
-import { browserSpeech, haltSpeech, reviewSpeechChange } from '../lib/speech.ts'
-import { analyzeLine, type AnalyzedToken } from '../lib/tokens.ts'
+import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange } from '../lib/speech.ts'
+import { analyzeLine, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
 import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
@@ -576,7 +576,7 @@ function CardFace({
           <h1 className="card-lemma jp" lang="ja">
             {card.lemma}
           </h1>
-          {speech.word && <SpeakButton text={card.lemma} label="朗读" />}
+          {speech.word && <SpeakButton text={readingSpeech(card.reading, card.lemma)} label="朗读" />}
         </div>
       )}
       {plan.reading && (
@@ -616,7 +616,17 @@ function CardFace({
       )}
       {speech.sentence && sentence.trim() && (
         <div className="speak-line">
-          <SpeakButton text={sentence} label="读这句" />
+          <SpeakButton
+            text={
+              tokens.length > 0
+                ? sentenceReading(tokens)
+                : readingSpeech(
+                    listedExamples(card).find((item) => item.sentence === sentence)?.sentenceReading ?? '',
+                    sentence,
+                  )
+            }
+            label="读这句"
+          />
         </div>
       )}
       {revealed && card.explanation && (

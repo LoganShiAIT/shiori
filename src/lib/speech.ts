@@ -43,6 +43,13 @@ export function closingMarkGroups(surfaces: string[]): number[][] {
   return groups
 }
 
+/** The ruby reading, so the voice does not pick another reading of the same kanji. */
+export function readingSpeech(reading: string, written = ''): string {
+  const spoken = reading.trim()
+  if (spoken) return spoken
+  return written.trim()
+}
+
 export function speechRequest(text: string, available: boolean): SpeechUtterance | null {
   const trimmed = text.trim()
   if (!available || !trimmed) return null

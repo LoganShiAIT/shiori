@@ -4,7 +4,8 @@ import { SAMPLES } from './samples.ts'
 import { isContentWord } from '../lib/deckActions.ts'
 import { lookupLex } from '../lib/dictionary.ts'
 import { glossLine } from '../lib/explain.ts'
-import { analyzeLine, type RawToken } from '../lib/tokens.ts'
+import { readingSpeech, speechRequest } from '../lib/speech.ts'
+import { analyzeLine, sentenceReading, type RawToken } from '../lib/tokens.ts'
 
 let tokenize: (text: string) => RawToken[]
 
@@ -130,6 +131,45 @@ describe('sample lexicon', () => {
     const portions = analyzeLine(tokenize, '二人前。')
     expect(portions.some((token) => token.reading === 'ふたり')).toBe(false)
     expect(portions.find((token) => token.surface === '二')?.reading).toBe('に')
+  })
+
+  it('speaks the ruby reading for 朗读 and 读这句', () => {
+    function spoken(line: string, surface: string) {
+      const tokens = analyzeLine(tokenize, line)
+      const word = tokens.find((token) => token.surface === surface || token.lemma === surface)
+      if (!word) throw new Error(`missing ${surface}`)
+      return {
+        word: speechRequest(readingSpeech(word.reading, word.lemma), true)?.text,
+        sentence: speechRequest(sentenceReading(tokens), true)?.text,
+      }
+    }
+
+    const minutes = spoken('あと十分。時計を見て。', '十分')
+    expect(minutes.word).toBe('じゅっぷん')
+    expect(minutes.sentence).toBe('あとじゅっぷん。とけいをみて。')
+    expect(minutes.sentence).not.toContain('じゅうぶん')
+    expect(minutes.sentence).not.toContain('じゅうふん')
+
+    const pair = spoken('二人は濡れた傘を畳んでいる。', '二人')
+    expect(pair.word).toBe('ふたり')
+    expect(pair.sentence).toBe('ふたりはぬれたかさをたたんでいる。')
+    expect(pair.sentence).not.toContain('ににん')
+
+    const month = spoken('どれくらい。一ヶ月？　それとも、もっと。', '一ヶ月')
+    expect(month.word).toBe('いっかげつ')
+    expect(month.sentence).toBe('どれくらい。いっかげつ？それとも、もっと。')
+    expect(month.sentence).not.toContain('いちかげつ')
+
+    const spine = spoken('段ボールの背表紙を照らしている。', '背表紙')
+    expect(spine.word).toBe('せびょうし')
+    expect(spine.sentence).toBe('だんぼーるのせびょうしをてらしている。')
+    expect(spine.sentence).not.toContain('ひょうし')
+
+    expect(spoken('蓮の靴、もうびしょびしょ。', '蓮').word).toBe('れん')
+    expect(spoken('この店の隠れた入り口だから。', '入り口').word).toBe('いりぐち')
+    expect(spoken('終電、来ちゃう。', '終電').word).toBe('しゅうでん')
+    expect(spoken('色を足すのは、失敗がこわいんだ。', '失敗').word).toBe('しっぱい')
+    expect(spoken('うん。一緒にいよう。', '一緒').word).toBe('いっしょ')
   })
 
   it('does not leave a content word as raw tokenizer output', () => {
