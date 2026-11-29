@@ -19,7 +19,7 @@ import { mergeBackup, type ShioriBackup } from '../lib/backup.ts'
 import { createDeckRecord, moveCard, removeDeck, renameDeck } from '../lib/deckEdit.ts'
 import { defaultPrefs, openCardStore, type CardStore, type Deck, type ShioriPrefs } from '../lib/db.ts'
 import type { StoredSitting } from '../lib/deckActions.ts'
-import type { StoredScript } from '../lib/paste.ts'
+import { reviseCardsForScript, type StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
 import { DEFAULT_FURIGANA, type FuriganaMode } from '../lib/furiganaMode.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
@@ -71,10 +71,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [sitting, setSittingState] = useState<StoredSitting | null>(null)
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
+  const scriptsRef = useRef(scripts)
   const prefsRef = useRef<ShioriPrefs>(defaultPrefs())
   useEffect(() => {
     cardsRef.current = cards
   }, [cards])
+  useEffect(() => {
+    scriptsRef.current = scripts
+  }, [scripts])
 
   useEffect(() => {
     let cancel = false
@@ -251,14 +255,22 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const saveScript = useCallback(async (script: StoredScript) => {
+    const previous = scriptsRef.current.find((item) => item.id === script.id)
     setScripts((prev) => {
       const index = prev.findIndex((item) => item.id === script.id)
-      if (index < 0) return [...prev, script]
-      const next = [...prev]
-      next[index] = script
+      const next = index < 0 ? [...prev, script] : prev.map((item, itemIndex) => (itemIndex === index ? script : item))
+      scriptsRef.current = next
       return next
     })
+    const current = cardsRef.current
+    const revised = previous ? reviseCardsForScript(current, previous, script) : current
+    const changed = revised.filter((card, index) => card !== current[index])
+    if (changed.length > 0) {
+      cardsRef.current = revised
+      setCards(revised)
+    }
     await storeRef.current?.saveScript(script)
+    for (const card of changed) await storeRef.current?.saveCard(card)
   }, [])
 
   const removeScript = useCallback(async (id: string) => {

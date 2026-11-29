@@ -12,6 +12,7 @@ import {
   editingPasteId,
   pasteTabLabel,
   reviewThisScriptHref,
+  reviseCardsForScript,
   scriptRemovePrompt,
   sourceTabLabel,
   truncatedTitle,
@@ -196,6 +197,49 @@ describe('pasteScriptFrom', () => {
     expect(cardInSource(umbrella, '雨停了', kept)).toBe(true)
     expect(umbrella.fsrs.reps).toBe(4)
     expect(orderedSourceTitles([umbrella, cup], [], kept)).toEqual(['雨停了', '冷茶'])
+  })
+
+  it('follows a corrected line and a renamed title without touching the schedule', () => {
+    const typed = pasteScriptFrom('春：お茶が冷また。\n透：もう一杯、淹れよう。', 'paste-tea', now, '冷茶')
+    const fixed = pasteScriptFrom('春：お茶が冷めた。\n透：もう一杯、淹れよう。', 'paste-tea', now, '冷茶')
+    const renamed = pasteScriptFrom('春：お茶が冷めた。\n透：もう一杯、淹れよう。', 'paste-tea', now, '温茶')
+    if (!typed.ok || !fixed.ok || !renamed.ok) throw new Error('paste failed')
+    const fsrs = { reps: 3 }
+    const card = {
+      scriptId: 'paste-tea',
+      scriptTitle: '冷茶',
+      sentence: 'お茶が冷また。',
+      sentenceReading: 'おちゃがひやまた',
+      speaker: '春',
+      lineIndex: 0,
+      fsrs,
+      examples: [
+        {
+          sentence: 'お茶が冷また。',
+          sentenceReading: 'おちゃがひやまた',
+          speaker: '春',
+          scriptId: 'paste-tea',
+          scriptTitle: '冷茶',
+          lineIndex: 0,
+        },
+      ],
+    }
+    const other = { scriptId: 'paste-rain', scriptTitle: '雨停了', sentence: '傘を閉じよう。', speaker: '透', fsrs: { reps: 1 } }
+    const [revised] = reviseCardsForScript([card], typed.script, fixed.script)
+    const [untouched] = reviseCardsForScript([other], typed.script, fixed.script)
+    expect(revised?.sentence).toBe('お茶が冷めた。')
+    expect(revised?.examples?.[0]?.sentence).toBe('お茶が冷めた。')
+    expect(revised?.fsrs).toBe(fsrs)
+    expect(untouched).toBe(other)
+    const [named] = reviseCardsForScript([revised!], fixed.script, renamed.script)
+    expect(named?.sentence).toBe('お茶が冷めた。')
+    expect(named?.scriptTitle).toBe('温茶')
+    expect(named?.examples?.[0]?.scriptTitle).toBe('温茶')
+    expect(named?.fsrs).toBe(fsrs)
+    expect(manuscriptTitle(named!, [renamed.script])).toBe('温茶')
+    expect(cardInSource(named!, '温茶', [renamed.script])).toBe(true)
+    expect(cardInSource(named!, '冷茶', [renamed.script])).toBe(false)
+    expect(orderedSourceTitles([named!], [], [renamed.script])).toEqual(['温茶'])
   })
 
   it('lets 查看原句 return to the pasted script and select the word', () => {

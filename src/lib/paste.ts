@@ -96,6 +96,73 @@ export function scriptRemovePrompt(title: string): string {
   return `这会移出这一篇。卡片还在，仍可按「${name}」复习。`
 }
 
+type QuotedLine = {
+  sentence: string
+  speaker: string
+  scriptId?: string
+  scriptTitle?: string
+  lineIndex?: number
+}
+
+type RevisableCard = QuotedLine & {
+  examples?: QuotedLine[]
+  fsrs: unknown
+}
+
+function lineSpeaker(line: { type: string; speaker?: string }): string {
+  return line.type === 'speech' ? (line.speaker ?? '') : ''
+}
+
+/** The quoted line, when this sentence is still that line of the manuscript. */
+function alignedLine(
+  before: StoredScript,
+  after: StoredScript,
+  lineIndex: number | undefined,
+  sentence: string,
+): { text: string; speaker: string } | null {
+  let index = lineIndex
+  if (index !== undefined) {
+    if (before.lines[index]?.text !== sentence || !after.lines[index]) return null
+  } else {
+    if (before.lines.length !== after.lines.length) return null
+    const found = before.lines.flatMap((line, item) => (line.text === sentence ? [item] : []))
+    if (found.length !== 1) return null
+    index = found[0]
+  }
+  const next = after.lines[index!]
+  if (!next) return null
+  return { text: next.text, speaker: lineSpeaker(next) }
+}
+
+function reviseQuote<T extends QuotedLine>(quote: T, before: StoredScript, after: StoredScript, newTitle: string): T {
+  if (quote.scriptId !== before.id) return quote
+  const aligned = alignedLine(before, after, quote.lineIndex, quote.sentence)
+  const sentence = aligned?.text ?? quote.sentence
+  const speaker = aligned?.speaker ?? quote.speaker
+  if (sentence === quote.sentence && speaker === quote.speaker && (quote.scriptTitle ?? '') === newTitle) return quote
+  return { ...quote, sentence, speaker, scriptTitle: newTitle }
+}
+
+/** A typo fix follows the card. A new 篇名 replaces the old filter. FSRS stays the same object. */
+export function reviseCardsForScript<T extends RevisableCard>(cards: T[], before: StoredScript, after: StoredScript): T[] {
+  if (before.id !== after.id) return cards
+  const newTitle = scriptDisplayTitle(after)
+  return cards.map((card) => {
+    const examples = card.examples?.map((example) => reviseQuote(example, before, after, newTitle))
+    let next = reviseQuote(card, before, after, newTitle)
+    const moved = card.examples?.findIndex(
+      (example, index) => example.sentence === card.sentence && examples?.[index]?.sentence !== example.sentence,
+    )
+    if (moved !== undefined && moved >= 0 && examples?.[moved]) {
+      const chosen = examples[moved]
+      next = { ...next, sentence: chosen.sentence, speaker: chosen.speaker, scriptTitle: chosen.scriptTitle ?? next.scriptTitle }
+    }
+    const examplesChanged = !!examples && examples.some((example, index) => example !== card.examples?.[index])
+    if (next === card && !examplesChanged) return card
+    return { ...next, examples: examplesChanged ? examples : card.examples, fsrs: card.fsrs }
+  })
+}
+
 export function cardSourceTitles(
   card: { scriptId?: string; scriptTitle: string; examples?: { scriptId?: string; scriptTitle?: string }[] },
   scripts: { id: string; title: string; lines?: { text: string }[] }[],
