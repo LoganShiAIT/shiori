@@ -99,6 +99,17 @@ import { browserSpeech, haltSpeech, readingSpeech, speakText } from '../lib/spee
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { DICT_REMOVE, DICT_STATUS, applyUserReadings, dictionarySaveLabel, entryTerm, preferredGloss } from '../lib/userDict.ts'
 import {
+  TRANSLATE_HIDE,
+  TRANSLATE_OPEN,
+  TRANSLATE_PENDING,
+  TRANSLATE_RETRY,
+  TRANSLATE_UNCONFIGURED,
+  sentenceCardMeaning,
+  translateButtonLabel,
+  translateSentence,
+  translationCacheKey,
+} from '../lib/sentenceTranslate.ts'
+import {
   indexVocabulary,
   listedVocab,
   unknownCount,
@@ -166,6 +177,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [readingLine, setReadingLine] = useState<number | null>(null)
   const [vocabOpen, setVocabOpen] = useState(false)
   const [vocabScope, setVocabScope] = useState<VocabScope>('new')
+  const [lineTranslations, setLineTranslations] = useState<
+    Record<string, { text: string; hidden: boolean; error: string | null; pending: boolean; unconfigured: boolean }>
+  >({})
   const readSession = useRef(0)
   const readQueue = useRef<number[]>([])
   const readOffset = useRef(-1)
@@ -209,6 +223,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const scriptKey = sample?.id ?? savedScript?.id ?? null
   useEffect(() => {
     setVocabOpen(false)
+    setLineTranslations({})
   }, [scriptKey])
   const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
   const visibleIndexes = useMemo(() => filterManuscript(lines, find, speaker), [lines, find, speaker])
@@ -928,14 +943,105 @@ export function Reader({ go }: { go: (to: string) => void }) {
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  async function collectLine(edits?: CardEdits) {
-    const example = currentExample()
-    if (!example) return
-    if (savedCard) {
-      library.addExample(savedCard.id, example)
+  function lineViewKey(index: number, text: string) {
+    return `${scriptKey ?? 'draft'}:${index}:${text}`
+  }
+
+  function translationOf(index: number, text: string) {
+    return lineTranslations[lineViewKey(index, text)]
+  }
+
+  function cachedTranslation(index: number, text: string): string | null {
+    const settings = resolveAiSettings(aiSaved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    })
+    if (!settings) return null
+    const cached = readExplainCache(aiCache.current, translationCacheKey(scriptKey ?? 'draft', index, text, settings.model))
+    if (cached?.parsed.kind === 'plain' && cached.parsed.text) return cached.parsed.text
+    const shown = translationOf(index, text)
+    return shown?.text || null
+  }
+
+  async function translateLine(index: number, force = false) {
+    const line = lines[index]
+    if (!line) return
+    const key = lineViewKey(index, line.text)
+    const settings = resolveAiSettings(aiSaved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    })
+    const context = dialogueContext(
+      lines.map((item) => ({ speaker: item.type === 'speech' ? item.speaker : '', text: item.text })),
+      index,
+    )
+    if (!settings) {
+      setLineTranslations((prev) => ({
+        ...prev,
+        [key]: { text: '', hidden: false, error: TRANSLATE_UNCONFIGURED, pending: false, unconfigured: true },
+      }))
       return
     }
-    await save('word', edits)
+    setLineTranslations((prev) => ({
+      ...prev,
+      [key]: { text: prev[key]?.text ?? '', hidden: false, error: null, pending: true, unconfigured: false },
+    }))
+    const result = await translateSentence({
+      settings,
+      scriptId: scriptKey ?? 'draft',
+      lineIndex: index,
+      text: line.text,
+      ...context,
+      cache: aiCache.current,
+      force,
+    })
+    if (result.ok) saveExplainCache(browserStore(), aiCache.current)
+    setLineTranslations((prev) => ({
+      ...prev,
+      [key]: result.ok
+        ? { text: result.text, hidden: false, error: null, pending: false, unconfigured: false }
+        : {
+            text: '',
+            hidden: false,
+            error: result.message,
+            pending: false,
+            unconfigured: Boolean(result.unconfigured),
+          },
+    }))
+  }
+
+  function toggleLineTranslation(index: number) {
+    const line = lines[index]
+    if (!line) return
+    const key = lineViewKey(index, line.text)
+    const current = lineTranslations[key]
+    if (current?.text && !current.error) {
+      setLineTranslations((prev) => ({ ...prev, [key]: { ...current, hidden: !current.hidden } }))
+      return
+    }
+    void translateLine(index)
+  }
+
+  async function collectLine(edits?: CardEdits) {
+    const example = currentExample()
+    if (!example || !activeLine || !activeTokens || !selected) return
+    if (savedCard) library.addExample(savedCard.id, example)
+    else await save('word', edits)
+    const translation = cachedTranslation(selected.line, activeLine.text)
+    if (!translation) return
+    const sentence = draftSentenceCard({
+      tokens: activeTokens,
+      sentence: activeLine.text,
+      speaker: activeLine.type === 'speech' ? activeLine.speaker : '',
+      scriptTitle: currentScriptTitle(),
+      scriptId: sample?.id ?? savedScript?.id,
+      lineIndex: selected.line,
+      deckId: activeDeckId,
+    })
+    const edited = edits && edits.meaning.trim() !== localMeaning.trim() ? edits.meaning : null
+    await library.addCard({ ...sentence, meaning: sentenceCardMeaning(sentence.meaning, translation, edited) })
   }
 
   function retellWord() {
@@ -1357,10 +1463,46 @@ export function Reader({ go }: { go: (to: string) => void }) {
             const tokens = analyzed[index] ?? []
             const picked = selected?.line === index
             const lineClass = (base: string) => [base, picked ? 'is-picked' : '', readingLine === index ? 'is-reading' : ''].filter(Boolean).join(' ')
-            const mark = scriptKey ? (
-              <button type="button" className="text-btn line-mark" onClick={() => pinLine(index)}>
-                书签
-              </button>
+            const view = translationOf(index, line.text)
+            const mark = (
+              <span className="line-actions">
+                {scriptKey && (
+                  <button type="button" className="text-btn line-mark" onClick={() => pinLine(index)}>
+                    书签
+                  </button>
+                )}
+                <button type="button" className="text-btn line-mark" onClick={() => toggleLineTranslation(index)}>
+                  {translateButtonLabel(view?.text && !view.error ? (view.hidden ? 'hidden' : 'shown') : 'idle')}
+                </button>
+              </span>
+            )
+            const translation = view && !view.hidden ? (
+              view.pending && !view.text ? (
+                <span className="line-translation">{TRANSLATE_PENDING}</span>
+              ) : view.unconfigured ? (
+                <span className="line-translation">
+                  {TRANSLATE_UNCONFIGURED}
+                  <button type="button" className="text-btn" onClick={() => setAiOpen(true)}>
+                    {TRANSLATE_OPEN}
+                  </button>
+                </span>
+              ) : view.error ? (
+                <span className="line-translation">{view.error}</span>
+              ) : (
+                <>
+                  <span className="line-translation" lang="zh-Hans">
+                    {view.text}
+                  </span>
+                  <span className="line-translation-tools">
+                    <button type="button" className="text-btn" onClick={() => void translateLine(index, true)}>
+                      {TRANSLATE_RETRY}
+                    </button>
+                    <button type="button" className="text-btn" onClick={() => toggleLineTranslation(index)}>
+                      {TRANSLATE_HIDE}
+                    </button>
+                  </span>
+                </>
+              )
             ) : null
             if (line.type === 'direction') {
               return (
@@ -1374,6 +1516,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                     onSelect={(token) => selectToken(index, token)}
                   />
                   {mark}
+                  {translation}
                 </p>
               )
             }
@@ -1396,6 +1539,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                       onSelect={(token) => selectToken(index, token)}
                     />
                   </p>
+                  {translation}
                 </div>
               )
             }
@@ -1410,6 +1554,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   onSelect={(token) => selectToken(index, token)}
                 />
                 {mark}
+                {translation}
               </p>
             )
           })}
@@ -1509,20 +1654,34 @@ export function Reader({ go }: { go: (to: string) => void }) {
               <p className="quote jp" lang="ja">
                 <PhraseText text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text} />
               </p>
-              <SpeakButton
-                text={
-                  savedCard && listedExamples(savedCard).length > 1
-                    ? readingSpeech(
-                        listedExamples(savedCard).find((item) => item.sentence === reviewSentence(savedCard))
-                          ?.sentenceReading ?? '',
-                        reviewSentence(savedCard),
-                      )
-                    : activeTokens
-                      ? sentenceReading(activeTokens)
-                      : activeLine.text
-                }
-                label="读这句"
-              />
+              <p className="gloss-speak">
+                <SpeakButton
+                  text={
+                    savedCard && listedExamples(savedCard).length > 1
+                      ? readingSpeech(
+                          listedExamples(savedCard).find((item) => item.sentence === reviewSentence(savedCard))
+                            ?.sentenceReading ?? '',
+                          reviewSentence(savedCard),
+                        )
+                      : activeTokens
+                        ? sentenceReading(activeTokens)
+                        : activeLine.text
+                  }
+                  label="读这句"
+                />
+                {selected && (
+                  <button type="button" className="text-btn" onClick={() => toggleLineTranslation(selected.line)}>
+                    {translateButtonLabel(
+                      translationOf(selected.line, activeLine.text)?.text &&
+                        !translationOf(selected.line, activeLine.text)?.error
+                        ? translationOf(selected.line, activeLine.text)?.hidden
+                          ? 'hidden'
+                          : 'shown'
+                        : 'idle',
+                    )}
+                  </button>
+                )}
+              </p>
               {savedCard && listedExamples(savedCard).length > 1 && (
                 <div className="example-list">
                   <p className="example-count">{exampleCountLabel(listedExamples(savedCard).length)}</p>
