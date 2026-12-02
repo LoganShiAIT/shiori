@@ -480,10 +480,112 @@ button {
 
 .script-blurb {
   max-width: 28em;
-  margin: 12px 0 42px;
+  margin: 12px 0 16px;
   font-size: 14px;
   line-height: 1.7;
   color: var(--brown);
+}
+
+.resume-row,
+.script-find,
+.find-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 18px;
+}
+
+.resume-row {
+  margin: 0 0 14px;
+}
+
+.resume-row .text-btn {
+  padding: 0;
+  color: var(--brown);
+}
+
+.script-find {
+  margin: 0 0 28px;
+}
+
+.find-field {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--brown);
+}
+
+.find-field .quiet-input {
+  width: 9em;
+  border: 0;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.28);
+  border-radius: 0;
+  background: transparent;
+  padding: 2px 0;
+  font: inherit;
+  color: var(--ink);
+}
+
+.find-field .quiet-input:focus,
+.find-field .quiet-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+
+.find-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--brown);
+}
+
+.find-meta .text-btn {
+  padding: 0;
+}
+
+.speaker-row {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+.line-mark {
+  padding: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--brown);
+  opacity: 0;
+}
+
+.speaker-row .line-mark {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 0;
+  white-space: nowrap;
+}
+
+.utterance:hover .line-mark,
+.direction:hover .line-mark,
+.speech:hover .line-mark,
+.utterance.is-picked .line-mark,
+.direction.is-picked .line-mark,
+.speech.is-picked .line-mark {
+  opacity: 1;
+}
+
+@keyframes line-resume {
+  0% {
+    background: var(--warm);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+.direction.is-resume,
+.utterance.is-resume,
+.speech.is-resume {
+  animation: line-resume 1.6s ease;
 }
 
 .direction {

@@ -20,6 +20,21 @@ import { isMasteredLemma, knownButtonLabel, knownLemma, knownLemmas, knownStatus
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
+import { browserPrefStore } from '../lib/reviewPrefs.ts'
+import {
+  filterActive,
+  filterCountLabel,
+  filterManuscript,
+  filterMissLabel,
+  forgetLine,
+  loadMarks,
+  manuscriptSpeakers,
+  markedLine,
+  rememberLine,
+  resumeLabel,
+  saveMarks,
+  usableMark,
+} from '../lib/reading.ts'
 import { headerClearance, selectionScrollY } from '../lib/scroll.ts'
 import {
   EMPTY_LIVE_FEED,
@@ -124,6 +139,10 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [pendingFields, setPendingFields] = useState<CardEdits | null>(null)
   const [dropExample, setDropExample] = useState<number | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [find, setFind] = useState('')
+  const [speaker, setSpeaker] = useState<string | null>(null)
+  const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
+  const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [hookOpen, setHookOpen] = useState(false)
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null)
   const places = useRef(new Map<string, ReaderPlace>())
@@ -159,8 +178,53 @@ export function Reader({ go }: { go: (to: string) => void }) {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
     return lines.map((line) => analyzeLine((text) => tokenizer.tokenize(text), lineText(line)))
   }, [tokenizer, lines])
+  const scriptKey = sample?.id ?? savedScript?.id ?? null
+  const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
+  const visibleIndexes = useMemo(() => filterManuscript(lines, find, speaker), [lines, find, speaker])
+  const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
+  const finding = filterActive(find, speaker)
+  const findMiss = filterMissLabel(visibleIndexes.length, finding)
+  const bookmarked = usableMark(markedLine(marks, scriptKey), lines.length)
+
+  function pinLine(line: number) {
+    if (!scriptKey) return
+    const next = rememberLine(marks, scriptKey, line)
+    if (next === marks) return
+    setMarks(next)
+    saveMarks(browserPrefStore(), next)
+  }
+
+  function selectToken(line: number, token: number) {
+    setSelected({ line, token })
+    pinLine(line)
+  }
+
+  function resume(line: number) {
+    setFind('')
+    setSpeaker(null)
+    setFlash({ line, at: Date.now() })
+  }
+
+  function clearBookmark() {
+    if (!scriptKey) return
+    const next = forgetLine(marks, scriptKey)
+    setMarks(next)
+    saveMarks(browserPrefStore(), next)
+  }
 
   useEffect(() => () => haltSpeech(browserSpeech()), [])
+
+  useEffect(() => {
+    if (!flash || !visibleSet.has(flash.line)) return
+    const node = document.querySelector<HTMLElement>(`[data-line="${flash.line}"]`)
+    if (!node) return
+    node.scrollIntoView({ behavior: scrollBehavior(prefersReducedMotion()), block: 'center' })
+    node.classList.remove('is-resume')
+    void node.offsetWidth
+    node.classList.add('is-resume')
+    const timer = window.setTimeout(() => node.classList.remove('is-resume'), 1600)
+    return () => window.clearTimeout(timer)
+  }, [flash, visibleSet])
 
   useEffect(() => {
     const header = document.querySelector('.topbar')
@@ -300,6 +364,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
   function chooseSource(next: SourceId) {
     if (next !== source) {
       places.current = withReaderPlace(places.current, source, { scroll: window.scrollY, selected })
+      setFind('')
+      setSpeaker(null)
     }
     const place = restoreReaderPlace(places.current, next)
     restoredScript.current = true
@@ -322,6 +388,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
   function removePaste(id: string) {
     places.current.delete(id)
+    const nextMarks = forgetLine(marks, id)
+    setMarks(nextMarks)
+    saveMarks(browserPrefStore(), nextMarks)
     void library.removeScript(id)
     if (liveIdRef.current === id) {
       liveIdRef.current = null
@@ -674,9 +743,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
         void save('word', pendingFields ?? undefined)
         return
       }
-      const spots = contentSpots(analyzed.map((tokens) => ({ tokens })))
+      const spots = contentSpots(analyzed.map((tokens) => ({ tokens }))).filter((spot) => visibleSet.has(spot.line))
       const next = moveSelection(spots, selected, action === 'next' ? 1 : -1)
-      if (next) setSelected(next)
+      if (next) {
+        setSelected(next)
+        pinLine(next.line)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -900,6 +972,16 @@ export function Reader({ go }: { go: (to: string) => void }) {
             />
           )}
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
+          {bookmarked != null && (
+            <p className="resume-row">
+              <button type="button" className="text-btn" onClick={() => resume(bookmarked)}>
+                {resumeLabel(bookmarked)}
+              </button>
+              <button type="button" className="text-btn" onClick={clearBookmark}>
+                清除书签
+              </button>
+            </p>
+          )}
         </header>
 
         {showEditor && (
@@ -957,32 +1039,96 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
         {notice && <p className="note-line">{notice}</p>}
 
+        {!showEditor && lines.length > 0 && (
+          <div className="script-find">
+            <label className="find-field">
+              查找台词
+              <input
+                className="quiet-input"
+                aria-label="查找台词"
+                value={find}
+                onChange={(event) => setFind(event.target.value)}
+              />
+            </label>
+            {speakers.length >= 2 && (
+              <p className="ruby-switch find-speakers">
+                <button
+                  type="button"
+                  className={speaker ? 'scope-btn' : 'scope-btn is-active'}
+                  onClick={() => setSpeaker(null)}
+                >
+                  全部
+                </button>
+                {speakers.map((name) => (
+                  <span key={name}>
+                    <span className="scope-dot">·</span>
+                    <button
+                      type="button"
+                      className={speaker === name ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setSpeaker(name)}
+                    >
+                      {name}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
+            {finding && (
+              <p className="find-meta">
+                <span>{filterCountLabel(visibleIndexes.length, lines.length)}</span>
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    setFind('')
+                    setSpeaker(null)
+                  }}
+                >
+                  清除
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+        {findMiss && <p className="note-line">{findMiss}</p>}
+
         {!tokenizer && !error && <p className="loading">正在摊开词典</p>}
         {error && <p className="note-line">{error}</p>}
 
         {tokenizer &&
           !showEditor &&
           lines.map((line, index) => {
+            if (!visibleSet.has(index)) return null
             const tokens = analyzed[index] ?? []
+            const picked = selected?.line === index
+            const mark = scriptKey ? (
+              <button type="button" className="text-btn line-mark" onClick={() => pinLine(index)}>
+                书签
+              </button>
+            ) : null
             if (line.type === 'direction') {
               return (
-                <p key={index} className="direction jp" lang="ja" data-line={index}>
+                <p key={index} className={picked ? 'direction jp is-picked' : 'direction jp'} lang="ja" data-line={index}>
                   <RubyLine
                     tokens={tokens}
                     saved={saved}
                     known={known}
                     furigana={library.furigana}
-                    selected={selected?.line === index ? selected.token : null}
-                    onSelect={(token) => setSelected({ line: index, token })}
+                    selected={picked ? selected.token : null}
+                    onSelect={(token) => selectToken(index, token)}
                   />
+                  {mark}
                 </p>
               )
             }
             if (line.type === 'speech') {
               return (
-                <div key={index} className="utterance" data-line={index}>
-                  <div className="speaker kana" lang="ja">
-                    {line.speaker}
+                <div key={index} className={picked ? 'utterance is-picked' : 'utterance'} data-line={index}>
+                  <div className="speaker-row">
+                    <div className="speaker kana" lang="ja">
+                      {line.speaker}
+                    </div>
+                    {mark}
                   </div>
                   <p className="speech jp" lang="ja">
                     <RubyLine
@@ -990,23 +1136,24 @@ export function Reader({ go }: { go: (to: string) => void }) {
                       saved={saved}
                       known={known}
                       furigana={library.furigana}
-                      selected={selected?.line === index ? selected.token : null}
-                      onSelect={(token) => setSelected({ line: index, token })}
+                      selected={picked ? selected.token : null}
+                      onSelect={(token) => selectToken(index, token)}
                     />
                   </p>
                 </div>
               )
             }
             return (
-              <p key={index} className="speech jp" lang="ja" data-line={index}>
+              <p key={index} className={picked ? 'speech jp is-picked' : 'speech jp'} lang="ja" data-line={index}>
                 <RubyLine
                   tokens={tokens}
                   saved={saved}
                   known={known}
                   furigana={library.furigana}
-                  selected={selected?.line === index ? selected.token : null}
-                  onSelect={(token) => setSelected({ line: index, token })}
+                  selected={picked ? selected.token : null}
+                  onSelect={(token) => selectToken(index, token)}
                 />
+                {mark}
               </p>
             )
           })}
