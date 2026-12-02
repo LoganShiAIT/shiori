@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
+import { APKG_EMPTY, APKG_PACKING, apkgDeckName, buildApkgFile, downloadBytes, type ApkgCard } from '../lib/ankiApkg.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { cardsInView, deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
@@ -30,6 +31,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmCardId, setConfirmCardId] = useState<string | null>(null)
   const [confirmMove, setConfirmMove] = useState<{ cardId: string; deckId: string } | null>(null)
+  const [apkgNote, setApkgNote] = useState<{ deckId: string; text: string } | null>(null)
+  const packing = useRef(false)
 
   const dueCount = library.cards.filter((card) => isSchedulableDue(card, now)).length
 
@@ -108,6 +111,43 @@ export function Decks({ go }: { go: (to: string) => void }) {
       }))
     if (rows.length === 0) return
     downloadText(`shiori-${deck.name}.txt`, toAnkiTsv(rows))
+  }
+
+  async function exportApkg(deck: Deck) {
+    if (packing.current) return
+    const visible = cardsInView(library.cards, deck.id, query)
+    if (visible.length === 0) {
+      setApkgNote({ deckId: deck.id, text: APKG_EMPTY })
+      return
+    }
+    const sources = visible.map((card) => manuscriptTitle(card, library.scripts))
+    const deckName = apkgDeckName(sources, query.trim().length > 0)
+    const rows: ApkgCard[] = visible.map((card) => ({
+      lemma: card.lemma,
+      reading: card.reading,
+      meaning: card.meaning,
+      sentence: card.sentence,
+      sentenceReading: card.sentenceReading,
+      speaker: card.speaker,
+      source: manuscriptTitle(card, library.scripts),
+      note: card.note,
+      suspended: card.suspended,
+    }))
+    packing.current = true
+    setApkgNote({ deckId: deck.id, text: APKG_PACKING })
+    try {
+      const result = await buildApkgFile(rows, deckName)
+      if (!result.ok) {
+        setApkgNote({ deckId: deck.id, text: result.message })
+        return
+      }
+      downloadBytes('shiori.apkg', result.bytes)
+      setApkgNote({ deckId: deck.id, text: `已导出 ${result.count} 张 .apkg` })
+    } catch {
+      setApkgNote({ deckId: deck.id, text: '没有打出包。' })
+    } finally {
+      packing.current = false
+    }
   }
 
   async function readTsv(file: File | undefined) {
@@ -268,6 +308,10 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 <button type="button" className="text-btn" onClick={() => exportDeck(deck)}>
                   导出
                 </button>
+                <button type="button" className="text-btn" onClick={() => void exportApkg(deck)}>
+                  导出 Anki (.apkg)
+                </button>
+                {apkgNote?.deckId === deck.id && <span className="batch-note">{apkgNote.text}</span>}
                 <button
                   type="button"
                   className="text-btn"

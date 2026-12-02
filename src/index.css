@@ -1176,7 +1176,9 @@ button {
 .deck-tools,
 .backup-actions {
   display: flex;
-  gap: 18px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 18px;
 }
 
 .backup-actions {
