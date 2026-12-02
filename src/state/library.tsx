@@ -27,6 +27,8 @@ import { DEFAULT_FURIGANA, type FuriganaMode } from '../lib/furiganaMode.ts'
 import { withKnown } from '../lib/known.ts'
 import { removeEntry, upsertEntry, type UserDictEntry } from '../lib/userDict.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
+import { browserPrefStore } from '../lib/reviewPrefs.ts'
+import { loadToday, noteAdded, noteReview, saveToday, undoReview, type TodayLog } from '../lib/today.ts'
 
 type LibraryApi = {
   ready: boolean
@@ -58,6 +60,7 @@ type LibraryApi = {
   grade: (id: string, name: GradeName) => void
   restoreCard: (card: KnowledgeCard) => void
   removeCard: (id: string) => void
+  undoTodayReview: () => void
   setStudyMode: (mode: StudyMode) => void
   setLastScriptId: (id: string | null) => void
   chosenDeckId: string
@@ -68,6 +71,7 @@ type LibraryApi = {
   saveUserEntry: (input: { term: string; reading: string; meaning: string }) => void
   removeUserEntry: (term: string) => void
   replaceUserDictionary: (entries: UserDictEntry[]) => void
+  today: TodayLog
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null)
@@ -85,6 +89,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [sitting, setSittingState] = useState<StoredSitting | null>(null)
   const [knownWords, setKnownWords] = useState<string[]>([])
   const [userDictionary, setUserDictionary] = useState<UserDictEntry[]>([])
+  const [today, setToday] = useState<TodayLog>(() => loadToday(browserPrefStore()))
+  const todayRef = useRef(today)
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
   const scriptsRef = useRef(scripts)
@@ -94,6 +100,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     cardsRef.current = cards
   }, [cards])
+  useEffect(() => {
+    todayRef.current = today
+  }, [today])
   useEffect(() => {
     scriptsRef.current = scripts
   }, [scripts])
@@ -236,6 +245,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const nextPrefs = { ...prefsRef.current, chosenDeckId: merged.prefs.chosenDeckId }
     prefsRef.current = nextPrefs
     cardsRef.current = merged.cards
+    if (merged.today) {
+      const savedToday = saveToday(browserPrefStore(), merged.today)
+      todayRef.current = savedToday
+      setToday(savedToday)
+    }
     await storeRef.current?.savePrefs(nextPrefs)
     await storeRef.current?.saveKnown(merged.knownWords)
     await storeRef.current?.saveUserDictionary(dictionary)
@@ -247,6 +261,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const addCard = useCallback(async (draft: CardDraft) => {
     if (cardsRef.current.some((card) => isSameCard(card, draft))) return 'duplicate' as const
     const card = createKnowledgeCard(draft, new Date())
+    const nextToday = saveToday(browserPrefStore(), noteAdded(todayRef.current, new Date()))
+    todayRef.current = nextToday
+    setToday(nextToday)
     setCards((prev) => [...prev, card])
     await storeRef.current?.saveCard(card)
     return 'added' as const
@@ -256,8 +273,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const current = cardsRef.current.find((card) => card.id === id)
     if (!current) return
     const next = applyGrade(current, name, new Date())
+    const nextToday = saveToday(browserPrefStore(), noteReview(todayRef.current, new Date()))
+    todayRef.current = nextToday
+    setToday(nextToday)
     setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
     void storeRef.current?.saveCard(next)
+  }, [])
+
+  const undoTodayReview = useCallback(() => {
+    const nextToday = saveToday(browserPrefStore(), undoReview(todayRef.current, new Date()))
+    todayRef.current = nextToday
+    setToday(nextToday)
   }, [])
 
   const restoreCard = useCallback((card: KnowledgeCard) => {
@@ -438,6 +464,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveUserEntry,
       removeUserEntry,
       replaceUserDictionary,
+      today,
+      undoTodayReview,
     }),
     [
       ready,
@@ -479,6 +507,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       saveUserEntry,
       removeUserEntry,
       replaceUserDictionary,
+      today,
+      undoTodayReview,
     ],
   )
 

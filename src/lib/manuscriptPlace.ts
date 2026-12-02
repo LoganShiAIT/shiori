@@ -90,6 +90,15 @@ export function rememberSentence(sentences: Record<string, number>, id: string, 
   return { ...normalizeLastSentences(sentences), [key]: line }
 }
 
+/** X is the stay among the sentences still on the page. No stay yet starts at the first. */
+export function progressLabel(lastLine: number | undefined, visible: readonly number[]): string | null {
+  const total = visible.length
+  if (total === 0) return null
+  const at = lastLine == null ? -1 : visible.indexOf(lastLine)
+  const place = at >= 0 ? at + 1 : 1
+  return `已至 ${place} / ${total} 句`
+}
+
 /** The first sentence is where a manuscript already opens, so it needs no resume link. */
 export function showLastSentence(line: number | undefined, length: number): boolean {
   return line != null && line > 0 && line < length

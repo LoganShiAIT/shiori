@@ -6,6 +6,7 @@ import type { Deck, ShioriPrefs } from './db.ts'
 import { PASTE_TITLE, type StoredScript } from './paste.ts'
 import { mergeMarks, normalizeMarks, type MarkBook } from './reading.ts'
 import { mergeLastSentences, mergePins, normalizeLastSentences, normalizePins } from './manuscriptPlace.ts'
+import { inferToday, mergeToday, normalizeToday, type TodayLog } from './today.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -19,6 +20,7 @@ export type ShioriBackup = {
   marks: MarkBook
   pins: string[]
   lastSentences: Record<string, number>
+  today: TodayLog
 }
 
 export type LibrarySnapshot = {
@@ -31,6 +33,7 @@ export type LibrarySnapshot = {
   marks?: MarkBook
   pins?: string[]
   lastSentences?: Record<string, number>
+  today?: TodayLog
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -46,6 +49,7 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     marks: normalizeMarks(snapshot.marks),
     pins: normalizePins(snapshot.pins),
     lastSentences: normalizeLastSentences(snapshot.lastSentences),
+    today: snapshot.today ? normalizeToday(snapshot.today, now) : inferToday(snapshot.cards, now),
   }
 }
 
@@ -77,6 +81,7 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       marks: normalizeMarks(record.marks),
       pins: normalizePins(record.pins),
       lastSentences: normalizeLastSentences(record.lastSentences),
+      today: record.today ? normalizeToday(record.today, new Date()) : inferToday(record.cards, new Date()),
     },
   }
 }
@@ -172,5 +177,6 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     marks: mergeMarks(current.marks, incoming.marks),
     pins: mergePins(current.pins ?? [], incoming.pins ?? []),
     lastSentences: mergeLastSentences(current.lastSentences, incoming.lastSentences),
+    today: mergeToday(current.today, incoming.today, new Date()),
   }
 }

@@ -42,6 +42,7 @@ import {
   type StudyMode,
 } from '../lib/study.ts'
 import { dropHardCard, hardRecapCopy, hardWordRows, noteHardCard } from '../lib/hardRecap.ts'
+import { todayLine } from '../lib/today.ts'
 import { placeSnoozed, snoozeHint, snoozeIsLast } from '../lib/reviewQueue.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
@@ -409,6 +410,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       reviewed: Math.max(0, value.reviewed - 1),
       [entry.grade]: Math.max(0, value[entry.grade] - 1),
     }))
+    library.undoTodayReview()
     if (entry.grade === 'again' || entry.grade === 'hard') {
       setHardIds((ids) => dropHardCard(ids, entry.before.id))
     }
@@ -510,6 +512,7 @@ export function Review({ go }: { go: (to: string) => void }) {
 
   return (
     <section className="review">
+      <p className="today-line">{todayLine(library.today, new Date())}</p>
       {phase !== 'complete' && (
       <>
       <div className="review-head">

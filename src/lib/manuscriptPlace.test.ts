@@ -11,6 +11,7 @@ import {
   rememberSentence,
   saveLastSentences,
   savePins,
+  progressLabel,
   showLastSentence,
   togglePin,
 } from './manuscriptPlace.ts'
@@ -39,6 +40,10 @@ describe('manuscript pins and last sentence', () => {
     expect(loadLastSentences(store)).toEqual(saved)
     expect(showLastSentence(saved.art, 8)).toBe(true)
     expect(showLastSentence(saved.art, 4)).toBe(false)
+    expect(progressLabel(undefined, [0, 2, 4])).toBe('已至 1 / 3 句')
+    expect(progressLabel(2, [0, 2, 4])).toBe('已至 2 / 3 句')
+    expect(progressLabel(9, [0, 2, 4])).toBe('已至 1 / 3 句')
+    expect(progressLabel(0, [])).toBeNull()
     expect(mergeLastSentences({ art: 2, rain: 1 }, { art: 5 })).toEqual({ art: 5, rain: 1 })
   })
 })

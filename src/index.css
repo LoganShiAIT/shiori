@@ -671,6 +671,23 @@ html[data-focus='on'] .frame {
   color: inherit;
 }
 
+.read-at,
+.focus-at,
+.today-line {
+  color: var(--ink-faint);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+}
+
+.focus-at {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.today-line {
+  margin: 6px 0 0;
+}
+
 .script-title {
   margin: 0;
   font-size: 44px;

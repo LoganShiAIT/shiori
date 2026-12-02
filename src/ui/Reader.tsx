@@ -60,6 +60,7 @@ import {
   loadPins,
   orderManuscripts,
   pinLabel,
+  progressLabel,
   rememberSentence,
   saveLastSentences,
   savePins,
@@ -361,6 +362,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     [lines, find, findReach, speaker, lineScope, savedMarks, fresh],
   )
   const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
+  const progressText = !showEditor ? progressLabel(scriptKey ? lastSentences[scriptKey] : undefined, visibleIndexes) : null
   const finding = findReach === 'script' && filterActive(find, speaker, lineScope)
   const searchLines = useMemo(
     () =>
@@ -1811,6 +1813,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
             </p>
           )}
           </div>
+          {focus && progressText && <p className="focus-at">{progressText}</p>}
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
           {!showEditor && lines.length > 0 && (
             <p className="resume-row">
@@ -1823,6 +1826,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   {pinLabel(pins.includes(scriptKey))}
                 </button>
               )}
+              {progressText && <span className="read-at">{progressText}</span>}
               {scriptKey && showLastSentence(lastSentences[scriptKey], lines.length) && (
                 <button type="button" className="text-btn" onClick={() => resume(lastSentences[scriptKey] ?? 0)}>
                   回到上次
