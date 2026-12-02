@@ -1,3 +1,5 @@
+import { currentSpeechRate } from './reviewPrefs.ts'
+
 export const SPEECH_LANG = 'ja-JP'
 
 export type SpeechUtterance = { text: string; lang: typeof SPEECH_LANG }
@@ -90,6 +92,16 @@ export function reviewSpeechChange(
   return null
 }
 
+export function writeUtterance(
+  target: { text: string; lang: string; rate: number },
+  utterance: SpeechUtterance,
+  rate: number,
+): void {
+  target.text = utterance.text
+  target.lang = utterance.lang
+  target.rate = rate
+}
+
 export function speakText(sink: SpeechSink | null | undefined, text: string, hooks?: SpeechHooks): boolean {
   const request = speechRequest(text, canSpeak(sink))
   if (!request || !sink) return false
@@ -151,10 +163,14 @@ export function browserSpeech(): SpeechSink | null {
   return {
     cancel: () => synth.cancel(),
     speak: (utterance, hooks) => {
-      const next = new SpeechSynthesisUtterance(utterance.text)
-      next.lang = utterance.lang
-      next.onend = () => hooks?.onend?.()
-      synth.speak(next)
+      try {
+        const next = new SpeechSynthesisUtterance(utterance.text)
+        writeUtterance(next, utterance, currentSpeechRate())
+        next.onend = () => hooks?.onend?.()
+        synth.speak(next)
+      } catch {
+        hooks?.onend?.()
+      }
     },
   }
 }

@@ -397,6 +397,31 @@ button {
   margin: 10px 0 0;
 }
 
+.review-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 6px 28px;
+  margin-top: 14px;
+}
+
+.review-tools .ruby-switch {
+  margin: 0;
+}
+
+.review-tools .text-btn {
+  padding: 0;
+}
+
+.context-mark {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  text-decoration-color: var(--ink);
+}
+
 .file-input {
   position: absolute;
   width: 1px;

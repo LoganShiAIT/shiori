@@ -298,6 +298,8 @@ export function planBatch(
 export type UndoEntry = {
   before: KnowledgeCard
   grade: GradeName
+  /** Where the card sat in the session queue before the grade. */
+  index?: number
 }
 
 export type StoredSitting = {
@@ -338,4 +340,9 @@ export function liveUndoStack(cards: KnowledgeCard[], entries: UndoEntry[]): Und
 export function applyUndo(cards: KnowledgeCard[], entry: UndoEntry): KnowledgeCard[] {
   if (!canUndo(cards, entry)) return cards
   return cards.map((card) => (card.id === entry.before.id ? { ...card, fsrs: entry.before.fsrs } : card))
+}
+
+/** The graded card returns to its earlier queue slot, with the FSRS state from before the grade. */
+export function restoredReview(cards: KnowledgeCard[], entry: UndoEntry): { cards: KnowledgeCard[]; index: number } {
+  return { cards: applyUndo(cards, entry), index: entry.index ?? 0 }
 }

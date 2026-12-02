@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardSurfaceLabel, exampleRemovePrompt, listedExamples, nextExampleIndex, reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
 import { clozeSpan } from '../lib/cloze.ts'
 import {
-  applyUndo,
   canUndo,
   dueTodayLabel,
   liveUndoStack,
+  restoredReview,
   readerHref,
   readerJumpFor,
   returnToScriptHref,
@@ -38,7 +38,21 @@ import {
   type StudyMode,
 } from '../lib/study.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
-import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange } from '../lib/speech.ts'
+import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
+import {
+  REVIEW_HINT,
+  autoSpeechText,
+  browserPrefStore,
+  contextPieces,
+  loadSpeechPrefs,
+  reviewKeyAction,
+  saveSpeechPrefs,
+  shownFront,
+  speechRateLabel,
+  SPEECH_RATES,
+  type ReviewFront,
+  type SpeechPrefs,
+} from '../lib/reviewPrefs.ts'
 import { analyzeLine, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { useLibrary } from '../state/library.tsx'
 import { PhraseText } from './Phrase.tsx'
@@ -73,6 +87,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [studyMode, setStudyMode] = useState<StudyMode>(library.studyMode)
   const [tally, setTally] = useState<SessionTally>(emptyTally)
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
+  const [speechPrefs, setSpeechPrefs] = useState<SpeechPrefs>(() => loadSpeechPrefs(browserPrefStore()))
   const [focusId, setFocusId] = useState<string | null>(null)
   const [deckMenu, setDeckMenu] = useState(false)
   const cardsRef = useRef(library.cards)
@@ -153,6 +168,28 @@ export function Review({ go }: { go: (to: string) => void }) {
     speechContext.current = next
   }, [current?.id, studyMode])
 
+  const voiceRef = useRef<{ cardId: string; revealed: boolean; front: ReviewFront } | null>(null)
+  useEffect(() => {
+    if (!current) return
+    const next = { cardId: current.id, revealed, front: speechPrefs.front }
+    const prev = voiceRef.current
+    const cardChanged = Boolean(prev && prev.cardId !== next.cardId)
+    const flipped = Boolean(prev && prev.cardId === next.cardId && prev.revealed !== next.revealed)
+    const frontChanged = Boolean(prev && prev.front !== next.front)
+    voiceRef.current = next
+    if (!speechPrefs.auto || (prev && !cardChanged && !flipped && !frontChanged)) return
+    const text = autoSpeechText(speechPrefs.front, revealed, {
+      lemma: current.lemma,
+      reading: current.reading,
+      sentence: reviewSentence(current),
+    })
+    try {
+      speakText(browserSpeech(), text)
+    } catch {
+      /* no voice in this browser */
+    }
+  }, [current, revealed, speechPrefs.auto, speechPrefs.front])
+
   useEffect(() => () => haltSpeech(browserSpeech()), [])
 
   useEffect(() => {
@@ -164,15 +201,46 @@ export function Review({ go }: { go: (to: string) => void }) {
       const tag = (event.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       const lastUndo = undoStack[undoStack.length - 1]
-      if (event.key === 'Backspace' && canUndo(library.cards, lastUndo) && undoInView(lastUndo, pool)) {
+      const ready = canUndo(library.cards, lastUndo) && undoInView(lastUndo, pool)
+      if (event.key === 'Backspace' && ready && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
         undoLast()
         return
       }
-      if (!current) return
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const action = reviewKeyAction(event.key, revealed, ready)
+      if (action === 'undo') {
+        event.preventDefault()
+        undoLast()
+        return
+      }
+      if (action === 'speak' && current) {
+        event.preventDefault()
+        const text = autoSpeechText(speechPrefs.front, revealed, {
+          lemma: current.lemma,
+          reading: current.reading,
+          sentence: reviewSentence(current),
+        })
+        try {
+          speakText(browserSpeech(), text)
+        } catch {
+          /* no voice in this browser */
+        }
+        return
+      }
+      if (action === 'flip') {
+        event.preventDefault()
+        setRevealed(true)
+        return
+      }
       if (event.key === ' ' || event.key === 'Enter') {
         event.preventDefault()
-        if (!revealed) setRevealed(true)
+        return
+      }
+      if (!current) return
+      if (action === 'again' || action === 'hard' || action === 'good' || action === 'easy') {
+        event.preventDefault()
+        commit(action)
         return
       }
       if (event.key === '[' || event.key === '【') {
@@ -191,12 +259,6 @@ export function Review({ go }: { go: (to: string) => void }) {
         setRevealed(false)
         return
       }
-      if (!revealed) return
-      const grades: Record<string, GradeName> = { '1': 'again', '2': 'hard', '3': 'good', '4': 'easy' }
-      const grade = grades[event.key]
-      if (!grade) return
-      event.preventDefault()
-      commit(grade)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -209,8 +271,9 @@ export function Review({ go }: { go: (to: string) => void }) {
       setUndoStack([])
       return
     }
-    const restored = applyUndo(library.cards, entry).find((card) => card.id === entry.before.id)
-    if (restored) library.restoreCard(restored)
+    const restored = restoredReview(library.cards, entry)
+    const card = restored.cards.find((item) => item.id === entry.before.id)
+    if (card) library.restoreCard(card)
     const entries = live.slice(0, -1)
     const nextSitting: StoredSitting = {
       ...(sittingRef.current ?? { id: crypto.randomUUID(), scope, deckId, filterKey, entries: [] }),
@@ -227,12 +290,12 @@ export function Review({ go }: { go: (to: string) => void }) {
       reviewed: Math.max(0, value.reviewed - 1),
       [entry.grade]: Math.max(0, value[entry.grade] - 1),
     }))
-    if (scope === 'all') setIndex((value) => Math.max(0, value - 1))
+    if (scope === 'all') setIndex(restored.index)
   }
 
   function commit(grade: GradeName) {
     if (!current) return
-    const entry: UndoEntry = { before: current, grade }
+    const entry: UndoEntry = { before: current, grade, index: scope === 'all' ? index : 0 }
     const base: StoredSitting = sittingRef.current ?? {
       id: crypto.randomUUID(),
       scope,
@@ -379,9 +442,9 @@ export function Review({ go }: { go: (to: string) => void }) {
       {phase !== 'none-due' && (
         <p className="ruby-switch review-ruby">
           <span>假名</span>
-          {FURIGANA_MODES.map((mode, index) => (
+          {FURIGANA_MODES.map((mode, modeIndex) => (
             <span key={mode}>
-              {index > 0 && <span className="scope-dot">·</span>}
+              {modeIndex > 0 && <span className="scope-dot">·</span>}
               <button
                 type="button"
                 className={library.furigana === mode ? 'scope-btn is-active' : 'scope-btn'}
@@ -393,6 +456,56 @@ export function Review({ go }: { go: (to: string) => void }) {
           ))}
         </p>
       )}
+      <div className="review-tools">
+        <p className="ruby-switch">
+          <span>正面</span>
+          {(['lemma', 'context'] as const).map((front, frontIndex) => (
+            <span key={front}>
+              {frontIndex > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={speechPrefs.front === front ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => {
+                  const next = saveSpeechPrefs(browserPrefStore(), { ...speechPrefs, front })
+                  setSpeechPrefs(next)
+                  setRevealed(false)
+                }}
+              >
+                {front === 'lemma' ? '词头' : '语境'}
+              </button>
+            </span>
+          ))}
+        </p>
+        <p className="ruby-switch">
+          <span>语速</span>
+          {SPEECH_RATES.map((rate, rateIndex) => (
+            <span key={rate}>
+              {rateIndex > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={speechPrefs.rate === rate ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => setSpeechPrefs(saveSpeechPrefs(browserPrefStore(), { ...speechPrefs, rate }))}
+              >
+                {speechRateLabel(rate)}
+              </button>
+            </span>
+          ))}
+        </p>
+        <p className="ruby-switch">
+          <button
+            type="button"
+            className={speechPrefs.auto ? 'scope-btn is-active' : 'scope-btn'}
+            onClick={() => setSpeechPrefs(saveSpeechPrefs(browserPrefStore(), { ...speechPrefs, auto: !speechPrefs.auto }))}
+          >
+            自动朗读
+          </button>
+        </p>
+        {undoReady && (
+          <button type="button" className="text-btn" onClick={undoLast}>
+            撤回
+          </button>
+        )}
+      </div>
       </>
       )}
 
@@ -462,6 +575,7 @@ export function Review({ go }: { go: (to: string) => void }) {
             furigana={library.furigana}
             saved={savedLemmas(library.cards, current.deckId)}
             known={known}
+            front={speechPrefs.front}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
             scripts={catalog}
@@ -501,18 +615,7 @@ export function Review({ go }: { go: (to: string) => void }) {
               })}
             </div>
           )}
-          <p className="hint">
-            {revealed ? '1 重来 · 2 困难 · 3 一般 · 4 容易' : '空格 显示'}
-            {' · 〔 〕 换看法'}
-            {undoReady ? ' · 退格 撤销' : ''}
-          </p>
-          {undoReady && (
-            <p className="undo-row">
-              <button type="button" className="text-btn" onClick={undoLast}>
-                撤销上一张
-              </button>
-            </p>
-          )}
+          <p className="hint">{REVIEW_HINT}</p>
         </div>
       )}
     </section>
@@ -526,6 +629,7 @@ function CardFace({
   furigana,
   saved,
   known,
+  front,
   tokenizer,
   onReveal,
   onOpenSource,
@@ -541,6 +645,7 @@ function CardFace({
   furigana: 'all' | 'new' | 'off'
   saved: ReadonlySet<string>
   known: ReadonlySet<string>
+  front: ReviewFront
   tokenizer: TokenizerLike | null
   onReveal: () => void
   onOpenSource?: () => void
@@ -550,8 +655,9 @@ function CardFace({
   onRemoveExample?: (index: number) => void
   scripts: ScriptRef[]
 }) {
-  const plan = facePlan(mode, revealed)
   const sentence = reviewSentence(card)
+  const contextFront = shownFront(front, sentence) === 'context' && !revealed
+  const plan = facePlan(mode, revealed)
   const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), sentence) : []
   const meta = sourceLine(manuscriptTitle(card, scripts), card.speaker)
   const span = card.kind === 'word' ? clozeSpan(sentence, { lemma: card.lemma, surface: card.surface }) : null
@@ -574,9 +680,49 @@ function CardFace({
       sentence
     )
 
+  if (contextFront) {
+    const pieces = contextPieces(sentence, span)
+    return (
+      <article className="review-card">
+        <p className="card-kicker">语境</p>
+        <div className="card-sentence is-hero jp" lang="ja">
+          {pieces.map((piece, pieceIndex) =>
+            piece.marked ? (
+              <span key={pieceIndex} className="context-mark">
+                {piece.text}
+              </span>
+            ) : (
+              <span key={pieceIndex}>{piece.text}</span>
+            ),
+          )}
+        </div>
+        {sentence.trim() && (
+          <div className="speak-line">
+            <SpeakButton text={tokens.length > 0 ? sentenceReading(tokens) : sentence} label="读这句" />
+          </div>
+        )}
+        <div className="card-actions">
+          {onReturn && returnHref && (
+            <button type="button" className="text-btn card-source" onClick={onReturn}>
+              回到此稿
+            </button>
+          )}
+          {onOpenSource && sourceJump && (
+            <button type="button" className="text-btn card-source" onClick={onOpenSource}>
+              查看原句
+            </button>
+          )}
+          <button type="button" className="reveal" onClick={onReveal}>
+            显示答案
+          </button>
+        </div>
+      </article>
+    )
+  }
+
   return (
     <article className="review-card">
-      <p className="card-kicker">{STUDY_MODE_LABEL[mode]}</p>
+      <p className="card-kicker">{front === 'context' ? '语境' : STUDY_MODE_LABEL[mode]}</p>
       {plan.lemma && card.kind !== 'sentence' && (
         <div className="headword card-headword">
           <h1 className="card-lemma jp" lang="ja">
