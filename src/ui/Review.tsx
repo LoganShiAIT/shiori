@@ -29,6 +29,9 @@ import {
   emptyDueCopy,
   emptyTally,
   facePlan,
+  listenCue,
+  LISTEN_AGAIN,
+  listeningFace,
   reviewSpeechControls,
   reviewPhase,
   sessionEndActions,
@@ -224,7 +227,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     const flipped = Boolean(prev && prev.cardId === next.cardId && prev.revealed !== next.revealed)
     const frontChanged = Boolean(prev && prev.front !== next.front)
     voiceRef.current = next
-    if (!speechPrefs.auto || (prev && !cardChanged && !flipped && !frontChanged)) return
+    if (!speechPrefs.auto || (studyMode === 'listen' && !revealed) || (prev && !cardChanged && !flipped && !frontChanged)) return
     const text = autoSpeechText(speechPrefs.front, revealed, {
       lemma: current.lemma,
       reading: current.reading,
@@ -235,7 +238,25 @@ export function Review({ go }: { go: (to: string) => void }) {
     } catch {
       /* no voice in this browser */
     }
-  }, [current, revealed, speechPrefs.auto, speechPrefs.front])
+  }, [current, revealed, speechPrefs.auto, speechPrefs.front, studyMode])
+
+  const listenSeen = useRef<{ cardId: string; mode: StudyMode } | null>(null)
+  useEffect(() => {
+    const next = { cardId: current?.id ?? '', mode: studyMode, revealed }
+    const prev = listenSeen.current
+    listenSeen.current = { cardId: next.cardId, mode: next.mode }
+    if (!current || !listenCue(prev, next)) return
+    const text = autoSpeechText(speechPrefs.front, false, {
+      lemma: current.lemma,
+      reading: current.reading,
+      sentence: reviewSentence(current),
+    })
+    try {
+      speakText(browserSpeech(), text)
+    } catch {
+      /* no voice in this browser */
+    }
+  }, [current, studyMode, revealed, speechPrefs.front])
 
   useEffect(() => () => haltSpeech(browserSpeech()), [])
 
@@ -277,7 +298,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       }
       if (action === 'speak' && current) {
         event.preventDefault()
-        const text = autoSpeechText(speechPrefs.front, revealed, {
+        const text = autoSpeechText(speechPrefs.front, studyMode === 'listen' ? false : revealed, {
           lemma: current.lemma,
           reading: current.reading,
           sentence: reviewSentence(current),
@@ -719,6 +740,18 @@ export function Review({ go }: { go: (to: string) => void }) {
             front={speechPrefs.front}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
+            onReplay={() => {
+              const text = autoSpeechText(speechPrefs.front, false, {
+                lemma: current.lemma,
+                reading: current.reading,
+                sentence: reviewSentence(current),
+              })
+              try {
+                speakText(browserSpeech(), text)
+              } catch {
+                /* no voice in this browser */
+              }
+            }}
             scripts={catalog}
             onOpenSource={() => {
               const jump = readerJumpFor(current, catalog)
@@ -776,6 +809,7 @@ function CardFace({
   front,
   tokenizer,
   onReveal,
+  onReplay,
   onOpenSource,
   onReturn,
   onNextExample,
@@ -795,6 +829,7 @@ function CardFace({
   front: ReviewFront
   tokenizer: TokenizerLike | null
   onReveal: () => void
+  onReplay?: () => void
   onOpenSource?: () => void
   onReturn?: () => void
   onNextExample?: () => void
@@ -918,6 +953,23 @@ function CardFace({
     ) : (
       sentence
     )
+
+  if (listeningFace(mode, revealed)) {
+    return (
+      <article className="review-card is-listening">
+        <p className="card-kicker">听音</p>
+        {meta && <p className="listen-source">{meta}</p>}
+        <button type="button" className="text-btn listen-again" onClick={() => onReplay?.()}>
+          {LISTEN_AGAIN}
+        </button>
+        <div className="card-actions">
+          <button type="button" className="reveal" onClick={onReveal}>
+            显示答案
+          </button>
+        </div>
+      </article>
+    )
+  }
 
   if (contextFront) {
     const pieces = contextPieces(sentence, span)

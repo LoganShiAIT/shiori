@@ -33,6 +33,7 @@ import {
 } from '../lib/writingMode.ts'
 import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from '../lib/occurrences.ts'
 import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
+import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
 import {
   advanceRead,
   audibleIndexes,
@@ -201,6 +202,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [readingLine, setReadingLine] = useState<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
+  const [markUnknown, setMarkUnknown] = useState(() => loadMarkUnknown(browserPrefStore()))
   const linesBox = useRef<HTMLDivElement>(null)
   const [renaming, setRenaming] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -1329,6 +1331,19 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
               </span>
             ))}
           </p>
+          <p className="ruby-switch">
+            <button
+              type="button"
+              className={markUnknown ? 'scope-btn is-active' : 'scope-btn'}
+              onClick={() => {
+                const next = !markUnknown
+                setMarkUnknown(next)
+                saveMarkUnknown(browserPrefStore(), next)
+              }}
+            >
+              标生词
+            </button>
+          </p>
         </div>
         <div className="toc-tools">
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
@@ -1719,7 +1734,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
 
         {tokenizer && !showEditor && !vocabOpen && (
           <div
-            className={['script-lines', writingModeClass(writing)].filter(Boolean).join(' ')}
+            className={['script-lines', writingModeClass(writing), markUnknownClass(markUnknown)].filter(Boolean).join(' ')}
             data-writing={writingModeAttribute(writing)}
             data-size={readerSize}
             ref={linesBox}
@@ -1778,6 +1793,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                     saved={saved}
                     known={known}
                     furigana={library.furigana}
+                    markWords={markUnknown}
                     selected={picked ? selected.token : null}
                     onSelect={(token) => selectToken(index, token)}
                   />
@@ -1800,8 +1816,9 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                       tokens={tokens}
                       saved={saved}
                       known={known}
-                      furigana={library.furigana}
-                      selected={picked ? selected.token : null}
+                    furigana={library.furigana}
+                    markWords={markUnknown}
+                    selected={picked ? selected.token : null}
                       onSelect={(token) => selectToken(index, token)}
                     />
                   </p>
@@ -1815,8 +1832,9 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   tokens={tokens}
                   saved={saved}
                   known={known}
-                  furigana={library.furigana}
-                  selected={picked ? selected.token : null}
+                    furigana={library.furigana}
+                    markWords={markUnknown}
+                    selected={picked ? selected.token : null}
                   onSelect={(token) => selectToken(index, token)}
                 />
                 {mark}

@@ -74,7 +74,7 @@ function normalizeSitting(value: unknown): StoredSitting | null {
 }
 
 export function normalizeStudyMode(value: unknown): StudyMode {
-  if (value === 'read' || value === 'gloss' || value === 'context') return value
+  if (value === 'read' || value === 'gloss' || value === 'context' || value === 'listen') return value
   return DEFAULT_STUDY_MODE
 }
 

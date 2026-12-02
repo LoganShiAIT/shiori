@@ -1,5 +1,6 @@
 import { clozeSentenceBreak, clozeTokenMarks, type ClozeSpan } from '../lib/cloze.ts'
 import { reviewRuby, type FuriganaMode } from '../lib/furiganaMode.ts'
+import { wordMark, wordMarkClass } from '../lib/markUnknown.ts'
 import type { AnalyzedToken } from '../lib/tokens.ts'
 import { phraseGroups } from '../lib/wrap.ts'
 
@@ -10,6 +11,7 @@ export function RubyLine({
   known,
   furigana = 'all',
   blank = null,
+  markWords = false,
   onSelect,
 }: {
   tokens: AnalyzedToken[]
@@ -18,6 +20,7 @@ export function RubyLine({
   known?: ReadonlySet<string>
   furigana?: FuriganaMode
   blank?: ClozeSpan | null
+  markWords?: boolean
   onSelect: (index: number) => void
 }) {
   const surfaces = tokens.map((token) => token.surface)
@@ -58,7 +61,14 @@ export function RubyLine({
               key={index}
               type="button"
               className={
-                selected === index ? 'token is-selected' : saved?.has(token.lemma) ? 'token is-saved' : 'token'
+                [
+                  'token',
+                  selected === index ? 'is-selected' : '',
+                  saved?.has(token.lemma) ? 'is-saved' : '',
+                  wordMarkClass(wordMark(token, saved ?? new Set(), known ?? new Set()), markWords),
+                ]
+                  .filter(Boolean)
+                  .join(' ')
               }
               onClick={() => onSelect(index)}
             >

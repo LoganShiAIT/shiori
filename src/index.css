@@ -1062,6 +1062,37 @@ button {
   padding-bottom: 1px;
 }
 
+.script-lines.is-marking .token.is-fresh,
+.script-lines.is-marking .token.is-decked {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.28em;
+  text-decoration-color: color-mix(in srgb, var(--brown) 46%, transparent);
+}
+
+.script-lines.is-marking .token.is-fresh {
+  text-decoration-style: dotted;
+}
+
+.script-lines.is-marking .token.is-decked {
+  text-decoration-style: solid;
+}
+
+.script-lines.is-marking .token.is-saved {
+  border-bottom-color: transparent;
+}
+
+.script-lines.is-marking[data-writing='vertical'] .token.is-fresh,
+.script-lines.is-marking[data-writing='vertical'] .token.is-decked {
+  text-underline-position: under;
+  text-underline-offset: 0.34em;
+}
+
+.script-lines.is-marking .token.is-selected {
+  text-decoration-style: solid;
+  text-decoration-color: var(--ink);
+}
+
 .token.is-selected {
   background: var(--warm);
   text-decoration: underline;
@@ -1368,6 +1399,28 @@ button {
   margin: 10px 0 0;
   font-size: 14px;
   line-height: 1.7;
+  color: var(--brown);
+}
+
+.review-card.is-listening {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  text-align: center;
+}
+
+.listen-source {
+  margin: 16px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--brown);
+}
+
+.listen-again {
+  margin-top: 22px;
+  padding: 0;
   color: var(--brown);
 }
 

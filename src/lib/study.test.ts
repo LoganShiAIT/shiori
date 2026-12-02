@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { createKnowledgeCard, draftWordCard, type KnowledgeCard } from './cards.ts'
+import { autoSpeechText } from './reviewPrefs.ts'
 import type { AnalyzedToken } from './tokens.ts'
 import {
   DEFAULT_STUDY_MODE,
   facePlan,
+  listenCue,
+  LISTEN_AGAIN,
+  listeningFace,
   reviewSpeechControls,
   reviewPhase,
   sessionEndActions,
@@ -64,6 +68,31 @@ describe('study modes', () => {
     expect(reviewSpeechControls('context', true)).toEqual({ word: true, sentence: true })
   })
 
+  it('hides the headword on a 听音 front and shows the full answer after the flip', () => {
+    expect(listeningFace('listen', false)).toBe(true)
+    expect(listeningFace('listen', true)).toBe(false)
+    expect(listeningFace('read', false)).toBe(false)
+    expect(facePlan('listen', false)).toEqual({
+      lemma: false,
+      reading: false,
+      meaning: false,
+      cloze: false,
+      sentence: false,
+    })
+    expect(facePlan('listen', true)).toMatchObject({ lemma: true, reading: true, meaning: true, sentence: true })
+    expect(reviewSpeechControls('listen', false)).toEqual({ word: false, sentence: false })
+    expect(reviewSpeechControls('listen', true)).toEqual({ word: true, sentence: true })
+    expect(LISTEN_AGAIN).toBe('再听一遍（R）')
+    expect(listenCue(null, { cardId: 'card-1', mode: 'listen', revealed: false })).toBe(true)
+    expect(listenCue({ cardId: 'card-1', mode: 'read' }, { cardId: 'card-1', mode: 'listen', revealed: false })).toBe(true)
+    expect(listenCue({ cardId: 'card-1', mode: 'listen' }, { cardId: 'card-2', mode: 'listen', revealed: false })).toBe(true)
+    expect(listenCue({ cardId: 'card-1', mode: 'listen' }, { cardId: 'card-1', mode: 'listen', revealed: false })).toBe(false)
+    expect(listenCue({ cardId: 'card-1', mode: 'listen' }, { cardId: 'card-1', mode: 'listen', revealed: true })).toBe(false)
+    const heard = { lemma: '窓', reading: 'まど', sentence: '窓の外。' }
+    expect(autoSpeechText('lemma', false, heard)).toBe('まど')
+    expect(autoSpeechText('context', false, heard)).toBe('窓の外。')
+  })
+
   it('shows only the blanked sentence on a 语境 front', () => {
     expect(facePlan('context', false)).toEqual({
       lemma: false,
@@ -81,7 +110,7 @@ describe('study modes', () => {
       ...original,
       fsrs: { ...original.fsrs, reps: 3, lapses: 1, due: '2026-05-01T00:00:00.000Z' },
     }
-    const modes: StudyMode[] = ['read', 'gloss', 'context']
+    const modes: StudyMode[] = ['read', 'gloss', 'context', 'listen']
     for (const mode of modes) {
       const next = { ...graded, mode }
       expect(next.fsrs).toEqual(graded.fsrs)
