@@ -88,6 +88,38 @@ export function editingPasteId(isNewComposer: boolean, editing: boolean, savedId
   return savedId
 }
 
+/** A blank name is not saved. The same name is left as it is. */
+export function nextScriptTitle(current: string, input: string): string | null {
+  const named = input.normalize('NFC').trim()
+  if (!named) return null
+  if (named === current.trim()) return current
+  return named
+}
+
+/** Speech keeps the speaker. Stage directions stay as written. A type change starts a new paragraph. */
+export function exportScriptText(lines: ScriptLine[]): string {
+  const rows: string[] = []
+  let previous: ScriptLine['type'] | null = null
+  for (const line of lines) {
+    if (previous && previous !== line.type) rows.push('')
+    if (line.type === 'speech') rows.push(`【${line.speaker}】${line.text}`)
+    else rows.push(line.text)
+    previous = line.type
+  }
+  if (rows.length === 0) return ''
+  return `${rows.join('\n')}\n`
+}
+
+export function downloadUtf8(filename: string, text: string, mime = 'text/plain'): void {
+  const blob = new Blob([text], { type: `${mime};charset=utf-8` })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 /** Quiet confirm. The manuscript goes; the cards and their schedule stay under this title. */
 export function scriptRemovePrompt(title: string): string {
   const name = title.trim() || PASTE_TITLE

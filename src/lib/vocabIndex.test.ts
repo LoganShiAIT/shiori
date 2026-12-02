@@ -12,6 +12,7 @@ import {
   vocabEmptyLabel,
   vocabJumpTarget,
   vocabKnownNext,
+  vocabTsv,
   vocabViewLabel,
   type VocabToken,
 } from './vocabIndex.ts'
@@ -112,6 +113,12 @@ describe('manuscript vocabulary', () => {
     expect(again[0]?.known).toBe(true)
     expect(unknownCount(again)).toBe(0)
     expect(vocabEmptyLabel(again, listedVocab(again, 'new', ''), 'new', '')).toBe('这篇的生词都标过了。')
+    const sheet = indexVocabulary([{ tokens: [window, sky] }], {
+      deckId: 'shiori',
+      cards: [{ deckId: 'shiori', kind: 'word', lemma: '空' }],
+      known: new Set(['窓']),
+    })
+    expect(vocabTsv(listedVocab(sheet, 'all', ''))).toBe('词头\t读音\t释义\t本稿次数\t状态\n窓\tまど\t窗\t1\t已熟\n空\tそら\t天空\t1\t已在牌组\n')
     const store = memoryStore()
     await store.saveKnown(vocabKnownNext((await store.load()).knownWords, '窓', true))
     expect((await store.load()).knownWords).toEqual(['窓'])

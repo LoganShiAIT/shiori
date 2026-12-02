@@ -160,6 +160,38 @@ describe('lookupToken', () => {
   })
 })
 
+describe('colloquial patterns', () => {
+  const verb = (surface: string, lemma = surface) =>
+    token({ surface, lemma, conjugatedForm: surface === lemma ? '基本形' : '連用タ接続' })
+  const piece = (surface: string, lemma = surface, pos: AnalyzedToken['pos'] = '助詞') =>
+    token({ surface, lemma, pos, conjugatedType: '*', conjugatedForm: '*' })
+
+  it('names the spoken contractions and the common chains', () => {
+    const nakya = [verb('買っ', '買う'), piece('なきゃ', 'ない', '助動詞')]
+    expect(usageNote(nakya, 1)).toContain('なきゃ')
+    const toku = [verb('買っ', '買う'), piece('とく', 'とく', '動詞')]
+    expect(usageNote(toku, 0)).toContain('ておく')
+    expect(usageNote([token({ surface: '解く', lemma: '解く' })], 0)).toBeNull()
+    const kamo = [verb('降る'), piece('かも', 'かも')]
+    expect(usageNote(kamo, 1)).toContain('かも')
+    const mitai = [piece('雨', '雨', '名詞'), piece('みたい', 'みたい', '助動詞')]
+    expect(usageNote(mitai, 1)).toContain('好像')
+    expect(usageNote([piece('学生', '学生', '名詞'), piece('らしい', 'らしい', '助動詞')], 1)).toContain('らしい')
+    expect(usageNote([verb('来る'), piece('はず', 'はず', '名詞')], 1)).toContain('はず')
+    expect(usageNote([piece('わけ', 'わけ', '名詞'), piece('ない', 'ない', '助動詞')], 0)).toContain('并不是')
+    expect(usageNote([piece('遊び', '遊び', '名詞'), piece('ばっか', 'ばかり', '助詞')], 1)).toContain('ばかり')
+    expect(usageNote([piece('静か', '静か', '形容動詞'), piece('すぎ', 'すぎる', '動詞')], 1)).toContain('すぎる')
+    expect(usageNote([verb('歩き', '歩く'), piece('ながら')], 1)).toContain('一边')
+    expect(usageNote([piece('残念', '残念', '名詞'), piece('ながら')], 1)).toContain('虽然')
+    const te = piece('て', 'て')
+    expect(usageNote([verb('書い', '書く'), te, verb('くれる')], 0)).toContain('てくれる')
+    expect(usageNote([verb('読ん', '読む'), te, verb('あげる')], 2)).toContain('てあげる')
+    expect(usageNote([verb('直し', '直す'), te, verb('もらう')], 1)).toContain('てもらう')
+    expect(usageNote([verb('降っ', '降る'), te, verb('くる')], 2)).toContain('てくる')
+    expect(usageNote([verb('歩い', '歩く'), te, verb('いく')], 0)).toContain('ていく')
+  })
+})
+
 describe('cards from inflected words', () => {
   it('uses the dictionary headword and keeps the original sentence', () => {
     const tokens = [

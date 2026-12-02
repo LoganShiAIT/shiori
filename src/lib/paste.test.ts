@@ -17,6 +17,8 @@ import {
   sourceTabLabel,
   truncatedTitle,
   restoreReaderPlace,
+  exportScriptText,
+  nextScriptTitle,
   scriptDisplayTitle,
   scriptHeading,
   scriptTitleFull,
@@ -292,5 +294,22 @@ describe('pasteScriptFrom', () => {
     )
     expect(jump).toEqual({ scriptId: 'paste-1', lineIndex: 1, lemma: '職員' })
     expect(readerHref(jump!)).toBe('/?script=paste-1&line=1&lemma=%E8%81%B7%E5%93%A1')
+  })
+})
+
+describe('rename and export a manuscript', () => {
+  it('keeps a new title and writes speakers in brackets', async () => {
+    const { memoryStore } = await import('./db.ts')
+    const made = pasteScriptFrom('小春：先に買っとかなきゃ。\n（雨。）\n透：降ってくるかも。', 'paste-rain', new Date('2026-04-02T00:00:00.000Z'), '截图台词')
+    if (!made.ok) throw new Error('paste failed')
+    expect(nextScriptTitle('截图台词', '  ')).toBeNull()
+    expect(nextScriptTitle('截图台词', '截图台词')).toBe('截图台词')
+    expect(nextScriptTitle('截图台词', ' 雨の章 ')).toBe('雨の章')
+    const store = memoryStore(false)
+    await store.saveScript(made.script)
+    const titled = { ...made.script, title: '雨の章', titleZh: '雨の章' }
+    await store.saveScript(titled)
+    expect((await store.load()).scripts[0]?.title).toBe('雨の章')
+    expect(exportScriptText(made.script.lines)).toBe('【小春】先に買っとかなきゃ。\n\n（雨。）\n\n【透】降ってくるかも。\n')
   })
 })

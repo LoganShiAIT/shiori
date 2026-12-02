@@ -67,6 +67,33 @@ function isTeru(token: AnalyzedToken | undefined): boolean {
   return token?.lemma === 'てる' || token?.surface === 'てる'
 }
 
+function isToku(token: AnalyzedToken): boolean {
+  if (token.lemma === '解く' || token.lemma === '届く' || token.surface === '解く' || token.surface === '届く') return false
+  if (token.surface === 'とく' || token.surface === 'どく' || token.surface === 'といて' || token.surface === 'どいて') return true
+  if (token.surface === 'といた' || token.surface === 'どいた') return true
+  return /[っんい][とど]く$/.test(token.surface) && token.pos === '動詞'
+}
+
+function isNakya(token: AnalyzedToken): boolean {
+  return (
+    token.surface === 'なきゃ' ||
+    token.surface === 'なくちゃ' ||
+    token.surface.endsWith('なきゃ') ||
+    token.surface.endsWith('なくちゃ')
+  )
+}
+
+function isKamo(token: AnalyzedToken, next: AnalyzedToken | undefined): boolean {
+  if (token.surface === 'しかも') return false
+  if (token.surface === 'かも' || token.surface === 'かもしれない' || token.surface.endsWith('かも')) return true
+  return token.surface === 'か' && next?.surface === 'も'
+}
+
+function isSugiru(token: AnalyzedToken): boolean {
+  if (token.lemma === 'すぎる' || token.lemma === '過ぎる') return true
+  return token.surface === 'すぎ' || token.surface === 'すぎる' || token.surface.endsWith('すぎ') || token.surface.endsWith('すぎる')
+}
+
 /** The short Chinese name of this token's conjugation, ignoring dictionary form. */
 export function conjugationLabel(token: AnalyzedToken, following: AnalyzedToken[]): string | null {
   const type = typeLabel(token)
@@ -152,6 +179,71 @@ export function usageNote(tokens: AnalyzedToken[], index: number): string | null
     }
     if (isTe(n1) && n2?.lemma === 'おく') {
       push(hits, i, i2, 22, '「ておく」是先做好，或让这个状态保持下去。')
+    }
+    if (isToku(token) && (prev?.pos === '動詞' || prev?.conjugatedForm.includes('連用') || token.surface !== token.lemma)) {
+      const start = prev && (prev.pos === '動詞' || prev.conjugatedForm.includes('連用')) ? i - 1 : i
+      push(hits, start, i, 23, '「とく」是「ておく」的口语。预先做好，或先这样放着。')
+    }
+    if (isNakya(token)) {
+      const start = prev && (prev.pos === '動詞' || prev.pos === '形容詞' || prev.pos === '助動詞') ? i - 1 : i
+      push(hits, start, i, 18, '「なきゃ」是必须、得这样做。「なくちゃ」也是这一句。')
+    }
+    if (isKamo(token, n1)) {
+      const end = token.surface === 'か' && n1 ? i1 : i
+      push(hits, i, end, 28, '「かも」是说不定、也许。「かもしれない」把这层猜测说全。')
+    }
+    if ((token.surface === 'みたい' || token.lemma === 'みたい') && prev?.surface !== 'て' && token.posDetail !== 'てみたい') {
+      const start = prev && prev.pos === '名詞' ? i - 1 : i
+      push(hits, start, i, 31, '「みたい」是好像，像那样。')
+    }
+    if (token.surface === 'らしい' || token.lemma === 'らしい') {
+      const start = prev && prev.pos !== '記号' && prev.pos !== '助詞' ? i - 1 : i
+      push(hits, start, i, 32, '「らしい」是听说如此，或很有那种气质。')
+    }
+    if (token.surface === 'はず' || token.lemma === 'はず') {
+      push(hits, prev && prev.pos !== '記号' ? i - 1 : i, i, 32, '「はず」是按理说应该如此。')
+    }
+    if (token.surface === 'わけ' || token.lemma === 'わけ') {
+      const negative = n1?.lemma === 'ない' || n1?.surface === 'じゃ' || n1?.surface === 'では'
+      push(
+        hits,
+        prev && prev.pos !== '記号' ? i - 1 : i,
+        negative && n1 ? i1 : i,
+        32,
+        negative ? '「わけ」这里是否定：并不是这样，或并没有这回事。' : '「わけ」点出原因，或事情就是这个道理。',
+      )
+    }
+    if (token.surface === 'ばかり' || token.surface === 'ばっか' || token.surface === 'ばっかり' || token.lemma === 'ばかり') {
+      push(hits, prev && prev.pos !== '記号' ? i - 1 : i, i, 34, '「ばかり」是净是、光顾着，或刚刚才。「ばっか」是它的口语。')
+    }
+    if (isSugiru(token)) {
+      const start = prev && (prev.pos === '動詞' || prev.pos === '形容詞' || prev.pos === '形容動詞' || prev.pos === '名詞') ? i - 1 : i
+      push(hits, start, i, 24, '「すぎる」是过于、太……。')
+    }
+    if (token.surface === 'ながら') {
+      const concessive = prev && (prev.pos === '名詞' || prev.pos === '形容詞' || prev.pos === '形容動詞')
+      push(
+        hits,
+        prev ? i - 1 : i,
+        i,
+        36,
+        concessive ? '「ながら」这里是虽然如此，话里带着一点转折。' : '「ながら」是一边做这件事，一边做下一件。',
+      )
+    }
+    if (isTe(n1) && (n2?.lemma === 'くれる' || n2?.surface === 'くれる')) {
+      push(hits, i, i2, 21, '「てくれる」是别人为我做了这件事。')
+    }
+    if (isTe(n1) && (n2?.lemma === 'あげる' || n2?.surface === 'あげる')) {
+      push(hits, i, i2, 21, '「てあげる」是我为对方做这件事。')
+    }
+    if (isTe(n1) && (n2?.lemma === 'もらう' || n2?.surface === 'もらう')) {
+      push(hits, i, i2, 21, '「てもらう」是请别人为我做，或承了别人的情。')
+    }
+    if (isTe(n1) && (n2?.lemma === 'くる' || n2?.lemma === '来る' || n2?.surface === 'くる')) {
+      push(hits, i, i2, 21, '「てくる」是动作朝这边来，或这个变化正在发生。')
+    }
+    if (isTe(n1) && (n2?.lemma === 'いく' || n2?.lemma === '行く' || n2?.surface === 'いく')) {
+      push(hits, i, i2, 21, '「ていく」是离开这边去做，或这个变化会继续下去。')
     }
     if (isTe(n1) && (n2?.lemma === 'みる' || n2?.lemma === '見る')) {
       push(hits, i, i2, 22, '「てみる」是试着做一次。')

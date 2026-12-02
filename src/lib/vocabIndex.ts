@@ -83,6 +83,25 @@ export function vocabJumpTarget(row: Pick<VocabRow, 'line' | 'token'>): { line: 
   return { line: row.line, token: row.token }
 }
 
+export function vocabStatusLabel(row: Pick<VocabRow, 'known' | 'inDeck'>): '已熟' | '已在牌组' | '生词' {
+  if (row.known) return '已熟'
+  if (row.inDeck) return '已在牌组'
+  return '生词'
+}
+
+function tsvCell(value: string): string {
+  return value.replace(/[\t\r\n]+/g, ' ').trim()
+}
+
+/** The rows currently on screen, as UTF-8 TSV. */
+export function vocabTsv(rows: readonly VocabRow[]): string {
+  const header = ['词头', '读音', '释义', '本稿次数', '状态'].join('\t')
+  const body = rows.map((row) =>
+    [tsvCell(row.lemma), tsvCell(row.reading), tsvCell(row.meaning), String(row.count), vocabStatusLabel(row)].join('\t'),
+  )
+  return `${[header, ...body].join('\n')}\n`
+}
+
 function deckHas(cards: readonly { deckId: string; kind: string; lemma: string }[], deckId: string, lemma: string): boolean {
   const key = knownLemma(lemma)
   return cards.some((card) => card.deckId === deckId && card.kind === 'word' && knownLemma(card.lemma) === key)

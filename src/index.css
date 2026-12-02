@@ -517,6 +517,39 @@ button {
   margin: 0 0 8px;
 }
 
+.vocab-export {
+  margin-left: auto;
+  padding: 0;
+  color: var(--brown);
+}
+
+.title-rename {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 14px;
+}
+
+.title-rename .quiet-input {
+  width: 12em;
+  border: 0;
+  border-bottom: 1px solid rgba(11, 11, 11, 0.28);
+  border-radius: 0;
+  background: transparent;
+  padding: 2px 0;
+  font: inherit;
+  color: var(--ink);
+}
+
+.title-rename .quiet-input:focus,
+.title-rename .quiet-input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--ink);
+}
+
+.title-rename .text-btn {
+  padding: 0;
+}
+
 .vocab-list {
   width: 100%;
   margin: 0;

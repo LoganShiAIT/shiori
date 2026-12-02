@@ -64,6 +64,9 @@ import {
   restoreReaderPlace,
   reviewThisScriptHref,
   scriptDisplayTitle,
+  downloadUtf8,
+  exportScriptText,
+  nextScriptTitle,
   scriptRemovePrompt,
   scriptTitleFull,
   sourceTabLabel,
@@ -117,6 +120,7 @@ import {
   vocabCardDraft,
   vocabEmptyLabel,
   vocabJumpTarget,
+  vocabTsv,
   vocabViewLabel,
   type VocabScope,
 } from '../lib/vocabIndex.ts'
@@ -175,6 +179,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [readingLine, setReadingLine] = useState<number | null>(null)
+  const [renaming, setRenaming] = useState(false)
+  const [titleDraft, setTitleDraft] = useState('')
   const [vocabOpen, setVocabOpen] = useState(false)
   const [vocabScope, setVocabScope] = useState<VocabScope>('new')
   const [lineTranslations, setLineTranslations] = useState<
@@ -223,6 +229,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const scriptKey = sample?.id ?? savedScript?.id ?? null
   useEffect(() => {
     setVocabOpen(false)
+    setRenaming(false)
     setLineTranslations({})
   }, [scriptKey])
   const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
@@ -632,6 +639,29 @@ export function Reader({ go }: { go: (to: string) => void }) {
     const next = { ...base, title, titleZh: title }
     if (liveScriptRef.current?.id === next.id) liveScriptRef.current = next
     void library.saveScript(next)
+  }
+
+  function saveRenamedTitle() {
+    if (!savedScript) return
+    const base = liveScriptRef.current?.id === savedScript.id ? liveScriptRef.current : savedScript
+    const title = nextScriptTitle(base.title, titleDraft)
+    setRenaming(false)
+    if (!title || title === base.title) return
+    const next = { ...base, title, titleZh: title }
+    if (liveScriptRef.current?.id === next.id) liveScriptRef.current = next
+    setPasteName(title)
+    void library.saveScript(next)
+  }
+
+  function exportManuscript() {
+    if (!savedScript) return
+    const title = scriptDisplayTitle(savedScript).replace(/[\\/:*?"<>|]/g, ' ').trim() || '台词'
+    downloadUtf8(`${title}.txt`, exportScriptText(savedScript.lines))
+  }
+
+  function exportVocabSheet() {
+    const title = currentScriptTitle().replace(/[\\/:*?"<>|]/g, ' ').trim() || '生词'
+    downloadUtf8(`${title}-生词.tsv`, vocabTsv(vocabRows), 'text/tab-separated-values')
   }
 
   function restartLive() {
@@ -1309,21 +1339,67 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
         {savedScript && !editing && (
           <p className="script-tools">
-            <button
-              type="button"
-              className="text-btn"
-              onClick={() => {
-                setDraft(savedScript.sourceText)
-                setEditing(true)
-                setNotice(null)
-              }}
-            >
-              改原文
-            </button>
-            {!confirmRemove && (
-              <button type="button" className="text-btn" onClick={() => setConfirmRemove(true)}>
-                移出
-              </button>
+            {renaming ? (
+              <form
+                className="title-rename"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  saveRenamedTitle()
+                }}
+              >
+                <input
+                  className="quiet-input"
+                  aria-label="篇名"
+                  value={titleDraft}
+                  autoFocus
+                  onChange={(event) => setTitleDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault()
+                      setRenaming(false)
+                    }
+                  }}
+                />
+                <button type="submit" className="text-btn">
+                  保存
+                </button>
+                <button type="button" className="text-btn" onClick={() => setRenaming(false)}>
+                  取消
+                </button>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    setDraft(savedScript.sourceText)
+                    setEditing(true)
+                    setNotice(null)
+                  }}
+                >
+                  改原文
+                </button>
+                <button
+                  type="button"
+                  className="text-btn"
+                  onClick={() => {
+                    setTitleDraft(scriptDisplayTitle(savedScript))
+                    setRenaming(true)
+                    setConfirmRemove(false)
+                  }}
+                >
+                  改标题
+                </button>
+                <button type="button" className="text-btn" onClick={exportManuscript}>
+                  导出台词
+                </button>
+                {!confirmRemove && (
+                  <button type="button" className="text-btn" onClick={() => setConfirmRemove(true)}>
+                    移出
+                  </button>
+                )}
+              </>
             )}
           </p>
         )}
@@ -1414,6 +1490,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 onClick={() => setVocabScope('all')}
               >
                 含已熟
+              </button>
+              <button type="button" className="text-btn vocab-export" onClick={exportVocabSheet}>
+                导出词表
               </button>
             </p>
             {vocabNote && <p className="note-line">{vocabNote}</p>}
