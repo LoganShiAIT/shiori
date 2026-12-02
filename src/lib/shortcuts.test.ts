@@ -32,9 +32,9 @@ describe('reader sentence keys', () => {
 
   it('toggles the bookmark for the current line', () => {
     const marked = toggleMark({}, 'art-room', 3)
-    expect(marked).toEqual({ 'art-room': 3 })
+    expect(marked['art-room']).toEqual({ lines: [3], latest: 3 })
     expect(toggleMark(marked, 'art-room', 3)).toEqual({})
-    expect(toggleMark(marked, 'art-room', 1)).toEqual({ 'art-room': 1 })
+    expect(toggleMark(marked, 'art-room', 1)['art-room']).toEqual({ lines: [3, 1], latest: 1 })
   })
 })
 

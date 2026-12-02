@@ -67,17 +67,21 @@ export function filterManuscript(
   query: string,
   speaker: string | null,
   scope: LineScope = 'all',
-  bookmark: number | null = null,
+  bookmarks: readonly number[] = [],
   fresh: readonly boolean[] = [],
 ): number[] {
   const indexes: number[] = []
   lines.forEach((line, index) => {
     if (!lineMatches(line, query, speaker)) return
     if (scope === 'unknown' && !fresh[index]) return
-    if (scope === 'mark' && index !== bookmark) return
+    if (scope === 'mark' && !bookmarks.includes(index)) return
     indexes.push(index)
   })
   return indexes
+}
+
+export function bookmarkScopeLabel(count: number): string {
+  return count > 0 ? `书签 (${count})` : LINE_SCOPE_LABEL.mark
 }
 
 export function filterActive(query: string, speaker: string | null, scope: LineScope = 'all'): boolean {
@@ -102,25 +106,72 @@ export function usableMark(line: number | null, length: number): number | null {
   return line
 }
 
-export function normalizeMarks(value: unknown): Record<string, number> {
+export type ScriptMark = {
+  lines: number[]
+  latest: number
+}
+
+export type MarkBook = Record<string, ScriptMark>
+
+function cleanLines(values: readonly unknown[]): number[] {
+  const lines: number[] = []
+  for (const value of values) {
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) continue
+    if (!lines.includes(value)) lines.push(value)
+  }
+  return lines
+}
+
+function parseScriptMark(raw: unknown): ScriptMark | null {
+  if (typeof raw === 'number') {
+    const lines = cleanLines([raw])
+    const latest = lines[0]
+    return latest == null ? null : { lines, latest }
+  }
+  if (Array.isArray(raw)) {
+    const lines = cleanLines(raw)
+    const latest = lines[lines.length - 1]
+    return latest == null ? null : { lines, latest }
+  }
+  if (!raw || typeof raw !== 'object') return null
+  const record = raw as { lines?: unknown; latest?: unknown }
+  const lines = cleanLines(Array.isArray(record.lines) ? record.lines : [])
+  if (lines.length === 0) return null
+  const latest = typeof record.latest === 'number' && lines.includes(record.latest) ? record.latest : lines[lines.length - 1]!
+  return { lines, latest }
+}
+
+/** A bare number is the old one-line bookmark. */
+export function normalizeMarks(value: unknown): MarkBook {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
-  const marks: Record<string, number> = {}
-  for (const [id, line] of Object.entries(value)) {
-    if (!id.trim() || typeof line !== 'number' || !Number.isInteger(line) || line < 0) continue
-    marks[id] = line
+  const marks: MarkBook = {}
+  for (const [id, raw] of Object.entries(value)) {
+    if (!id.trim()) continue
+    const parsed = parseScriptMark(raw)
+    if (parsed) marks[id] = parsed
   }
   return marks
 }
 
-/** Backup marks overwrite the same manuscript. Marks for other manuscripts stay. */
-export function mergeMarks(
-  local: Record<string, number> | undefined,
-  incoming: Record<string, number> | undefined,
-): Record<string, number> {
-  return { ...normalizeMarks(local), ...normalizeMarks(incoming) }
+/** Incoming marks for a manuscript are added. The incoming latest wins. */
+export function mergeMarks(local: MarkBook | undefined, incoming: MarkBook | undefined): MarkBook {
+  const next: MarkBook = { ...normalizeMarks(local) }
+  for (const [id, mark] of Object.entries(normalizeMarks(incoming))) {
+    const here = next[id]
+    if (!here) {
+      next[id] = mark
+      continue
+    }
+    const lines = [...here.lines]
+    for (const line of mark.lines) {
+      if (!lines.includes(line)) lines.push(line)
+    }
+    next[id] = { lines, latest: lines.includes(mark.latest) ? mark.latest : here.latest }
+  }
+  return next
 }
 
-export function loadMarks(store: MarkStore | null): Record<string, number> {
+export function loadMarks(store: MarkStore | null): MarkBook {
   if (!store) return {}
   const raw = store.getItem(MARK_KEY)
   if (!raw) return {}
@@ -131,31 +182,52 @@ export function loadMarks(store: MarkStore | null): Record<string, number> {
   }
 }
 
-export function saveMarks(store: MarkStore | null, marks: Record<string, number>): void {
+export function saveMarks(store: MarkStore | null, marks: MarkBook): void {
   store?.setItem(MARK_KEY, JSON.stringify(marks))
 }
 
-export function rememberLine(marks: Record<string, number>, scriptId: string, line: number): Record<string, number> {
+export function rememberLine(marks: MarkBook, scriptId: string, line: number): MarkBook {
   const id = scriptId.trim()
   if (!id || !Number.isInteger(line) || line < 0) return marks
-  if (marks[id] === line) return marks
-  return { ...marks, [id]: line }
+  const current = marks[id]
+  if (current?.lines.includes(line) && current.latest === line) return marks
+  const lines = current ? current.lines.filter((item) => item !== line) : []
+  lines.push(line)
+  return { ...marks, [id]: { lines, latest: line } }
 }
 
-export function forgetLine(marks: Record<string, number>, scriptId: string): Record<string, number> {
+export function forgetLine(marks: MarkBook, scriptId: string): MarkBook {
   if (!(scriptId in marks)) return marks
   const next = { ...marks }
   delete next[scriptId]
   return next
 }
 
-export function toggleMark(marks: Record<string, number>, scriptId: string, line: number): Record<string, number> {
-  if (markedLine(marks, scriptId) === line) return forgetLine(marks, scriptId)
-  return rememberLine(marks, scriptId, line)
+export function toggleMark(marks: MarkBook, scriptId: string, line: number): MarkBook {
+  const id = scriptId.trim()
+  if (!id || !Number.isInteger(line) || line < 0) return marks
+  const current = marks[id]
+  if (current?.lines.includes(line)) {
+    const lines = current.lines.filter((item) => item !== line)
+    if (lines.length === 0) return forgetLine(marks, id)
+    const latest = current.latest === line ? lines[lines.length - 1]! : current.latest
+    return { ...marks, [id]: { lines, latest } }
+  }
+  return rememberLine(marks, id, line)
 }
 
-export function markedLine(marks: Record<string, number>, scriptId: string | null): number | null {
+export function bookmarkLines(marks: MarkBook, scriptId: string | null, length: number): number[] {
+  if (!scriptId) return []
+  const mark = marks[scriptId]
+  if (!mark) return []
+  return mark.lines.filter((line) => line >= 0 && line < length).sort((a, b) => a - b)
+}
+
+export function latestBookmark(marks: MarkBook, scriptId: string | null, length: number): number | null {
   if (!scriptId) return null
-  const line = marks[scriptId]
-  return typeof line === 'number' ? line : null
+  const mark = marks[scriptId]
+  if (!mark) return null
+  if (mark.latest >= 0 && mark.latest < length && mark.lines.includes(mark.latest)) return mark.latest
+  const lines = bookmarkLines(marks, scriptId, length)
+  return lines[lines.length - 1] ?? null
 }

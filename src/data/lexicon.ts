@@ -1,4 +1,5 @@
 import { GALGAME } from './galgame.ts'
+import { MIMETIC } from './mimetic.ts'
 
 export type LexEntry = {
   lemma: string
@@ -326,7 +327,7 @@ const CORE: LexEntry[] = [
   w('葵', 'あおい', '专有名词', '葵', '把伞借出去的人。'),
 ]
 
-export const LEXICON: LexEntry[] = [...CORE, ...GALGAME]
+export const LEXICON: LexEntry[] = [...CORE, ...GALGAME, ...MIMETIC]
 
 export const DEFAULT_DECK_ID = 'shiori'
 export const DEFAULT_DECK_NAME = '书签'

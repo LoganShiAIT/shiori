@@ -7,13 +7,16 @@ import {
   filterManuscript,
   filterMissLabel,
   lineHasFreshWord,
+  bookmarkLines,
+  bookmarkScopeLabel,
   forgetLine,
+  latestBookmark,
   loadMarks,
   manuscriptSpeakers,
-  markedLine,
   rememberLine,
   resumeLabel,
   saveMarks,
+  toggleMark,
   usableMark,
 } from './reading.ts'
 
@@ -74,12 +77,12 @@ describe('manuscript search', () => {
     expect(fresh[0]).toBe(true)
     expect(fresh[1]).toBe(false)
     expect(fresh[2]).toBe(false)
-    expect(filterManuscript(lines, '', null, 'unknown', null, fresh)).toEqual([0, 4])
-    expect(filterManuscript(lines, '青', null, 'unknown', null, fresh)).toEqual([4])
-    expect(filterManuscript(lines, '', '小春', 'unknown', null, fresh)).toEqual([4])
-    expect(filterManuscript(lines, '', null, 'mark', null, fresh)).toEqual([])
-    expect(filterManuscript(lines, '', null, 'mark', 2, fresh)).toEqual([2])
-    expect(filterManuscript(lines, '青', null, 'mark', 2, fresh)).toEqual([])
+    expect(filterManuscript(lines, '', null, 'unknown', [], fresh)).toEqual([0, 4])
+    expect(filterManuscript(lines, '青', null, 'unknown', [], fresh)).toEqual([4])
+    expect(filterManuscript(lines, '', '小春', 'unknown', [], fresh)).toEqual([4])
+    expect(filterManuscript(lines, '', null, 'mark', [], fresh)).toEqual([])
+    expect(filterManuscript(lines, '', null, 'mark', [2, 0], fresh)).toEqual([0, 2])
+    expect(filterManuscript(lines, '青', null, 'mark', [2], fresh)).toEqual([])
     expect(filterActive('', null, 'unknown')).toBe(true)
     expect(filterActive('  ', null)).toBe(false)
     expect(BOOKMARK_EMPTY).toBe('这篇还没有书签')
@@ -87,27 +90,29 @@ describe('manuscript search', () => {
 })
 
 describe('reading marks', () => {
-  it('stores a line by manuscript id, overwrites it, and drops it when the manuscript goes', () => {
+  it('keeps several lines, resumes at the latest, and still reads a single old number', () => {
     const store = memoryStore()
     expect(loadMarks(store)).toEqual({})
     expect(loadMarks(null)).toEqual({})
     const first = rememberLine({}, 'art-room', 2)
-    saveMarks(store, first)
-    expect(markedLine(loadMarks(store), 'art-room')).toBe(2)
-    expect(resumeLabel(2)).toBe('续读第 3 句')
-    const again = rememberLine(loadMarks(store), 'art-room', 8)
-    saveMarks(store, again)
-    expect(loadMarks(store)).toEqual({ 'art-room': 8 })
-    const other = rememberLine(loadMarks(store), 'last-train', 1)
-    saveMarks(store, other)
-    const gone = forgetLine(loadMarks(store), 'art-room')
-    saveMarks(store, gone)
-    expect(loadMarks(store)).toEqual({ 'last-train': 1 })
-    expect(markedLine(loadMarks(store), 'art-room')).toBeNull()
-    expect(usableMark(1, 4)).toBe(1)
-    expect(usableMark(4, 4)).toBeNull()
-    expect(usableMark(-1, 4)).toBeNull()
+    const second = rememberLine(first, 'art-room', 8)
+    const third = toggleMark(second, 'art-room', 4)
+    saveMarks(store, third)
+    expect(bookmarkLines(loadMarks(store), 'art-room', 20)).toEqual([2, 4, 8])
+    expect(latestBookmark(loadMarks(store), 'art-room', 20)).toBe(4)
+    expect(resumeLabel(4)).toBe('续读第 5 句')
+    expect(bookmarkScopeLabel(3)).toBe('书签 (3)')
+    expect(bookmarkScopeLabel(0)).toBe('书签')
+    const dropped = toggleMark(loadMarks(store), 'art-room', 4)
+    expect(latestBookmark(dropped, 'art-room', 20)).toBe(8)
+    expect(forgetLine(dropped, 'art-room')).toEqual({})
+    store.setItem('shiori.marks', JSON.stringify({ 'art-room': 2, 'last-train': 1 }))
+    const legacy = loadMarks(store)
+    expect(legacy['art-room']).toEqual({ lines: [2], latest: 2 })
+    expect(bookmarkLines(legacy, 'last-train', 5)).toEqual([1])
     store.setItem('shiori.marks', '{"art-room":1.5," ":2,"ok":-3}')
     expect(loadMarks(store)).toEqual({})
+    expect(usableMark(1, 4)).toBe(1)
+    expect(usableMark(4, 4)).toBeNull()
   })
 })

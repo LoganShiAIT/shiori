@@ -4,7 +4,7 @@ import { mergeUserDictionary, normalizeUserDictionary, type UserDictEntry } from
 import type { StoredFsrs } from './schedule.ts'
 import type { Deck, ShioriPrefs } from './db.ts'
 import { PASTE_TITLE, type StoredScript } from './paste.ts'
-import { mergeMarks, normalizeMarks } from './reading.ts'
+import { mergeMarks, normalizeMarks, type MarkBook } from './reading.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -15,7 +15,7 @@ export type ShioriBackup = {
   prefs: ShioriPrefs
   knownWords: string[]
   userDictionary: UserDictEntry[]
-  marks: Record<string, number>
+  marks: MarkBook
 }
 
 export type LibrarySnapshot = {
@@ -25,7 +25,7 @@ export type LibrarySnapshot = {
   prefs: ShioriPrefs
   knownWords: string[]
   userDictionary?: UserDictEntry[]
-  marks?: Record<string, number>
+  marks?: MarkBook
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -77,7 +77,7 @@ export function backupReadSummary(backup: Pick<ShioriBackup, 'cards' | 'scripts'
   const parts: string[] = []
   if (backup.cards.length > 0) parts.push(`${backup.cards.length} 张卡`)
   if (backup.scripts.length > 0) parts.push(`${backup.scripts.length} 篇原稿`)
-  const marks = Object.keys(backup.marks).length
+  const marks = Object.values(backup.marks).reduce((sum, mark) => sum + mark.lines.length, 0)
   if (marks > 0) parts.push(`${marks} 处书签`)
   if (backup.knownWords.length > 0) parts.push(`${backup.knownWords.length} 条熟词`)
   if (backup.userDictionary.length > 0) parts.push(`${backup.userDictionary.length} 条词典`)

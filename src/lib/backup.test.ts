@@ -195,7 +195,7 @@ describe('backup', () => {
         prefs: defaultPrefs(),
         knownWords: ['空', '空'],
         userDictionary: [{ term: '小春', reading: 'こはる', meaning: '人名', updatedAt: now.toISOString() }],
-        marks: { 'paste-rain': 0, ' ': 2 },
+        marks: { 'paste-rain': { lines: [0], latest: 0 }, ' ': { lines: [2], latest: 2 } },
       },
       now,
     )
@@ -203,7 +203,7 @@ describe('backup', () => {
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return
     expect(parsed.backup.cards[0]?.fsrs).toMatchObject({ reps: 4, stability: 12, due: '2026-06-01T00:00:00.000Z' })
-    expect(parsed.backup.marks).toEqual({ 'paste-rain': 0 })
+    expect(parsed.backup.marks).toEqual({ 'paste-rain': { lines: [0], latest: 0 } })
     const merged = mergeBackup(
       {
         decks: [deck],
@@ -222,7 +222,7 @@ describe('backup', () => {
         prefs: defaultPrefs(),
         knownWords: ['窓'],
         userDictionary: [],
-        marks: { 'other-script': 3 },
+        marks: { 'other-script': { lines: [3], latest: 3 } },
       },
       parsed.backup,
     )
@@ -230,8 +230,13 @@ describe('backup', () => {
     expect(merged.cards[0]?.fsrs.reps).toBe(4)
     expect(merged.knownWords).toEqual(['空', '窓'])
     expect(merged.userDictionary?.map((entry) => entry.term)).toEqual(['小春'])
-    expect(merged.marks).toEqual({ 'other-script': 3, 'paste-rain': 0 })
+    expect(merged.marks?.['paste-rain']).toEqual({ lines: [0], latest: 0 })
+    expect(merged.marks?.['other-script']).toEqual({ lines: [3], latest: 3 })
     expect(backupReadSummary(parsed.backup)).toBe('已读入：1 张卡 · 1 篇原稿 · 1 处书签 · 1 条熟词 · 1 条词典')
+    const oldFile = parseBackup(JSON.stringify({ version: 1, decks: [deck], cards: [], marks: { 'paste-rain': 0 } }))
+    expect(oldFile.ok).toBe(true)
+    if (!oldFile.ok) return
+    expect(oldFile.backup.marks['paste-rain']).toEqual({ lines: [0], latest: 0 })
     const legacy = parseBackup(JSON.stringify({ version: 1, decks: [deck], cards: [] }))
     expect(legacy.ok).toBe(true)
     if (!legacy.ok) return

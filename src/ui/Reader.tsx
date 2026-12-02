@@ -35,6 +35,8 @@ import {
   BOOKMARK_EMPTY,
   LINE_SCOPES,
   LINE_SCOPE_LABEL,
+  bookmarkLines,
+  bookmarkScopeLabel,
   filterActive,
   filterCountLabel,
   filterManuscript,
@@ -42,14 +44,12 @@ import {
   lineHasFreshWord,
   type LineScope,
   forgetLine,
+  latestBookmark,
   loadMarks,
   manuscriptSpeakers,
-  markedLine,
-  rememberLine,
   resumeLabel,
   saveMarks,
   toggleMark,
-  usableMark,
 } from '../lib/reading.ts'
 import { headerClearance, selectionScrollY } from '../lib/scroll.ts'
 import {
@@ -185,7 +185,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [find, setFind] = useState('')
   const [speaker, setSpeaker] = useState<string | null>(null)
   const [lineScope, setLineScope] = useState<LineScope>('all')
-  const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
+  const [marks, setMarks] = useState(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [hitList, setHitList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
   const [readingLine, setReadingLine] = useState<number | null>(null)
@@ -245,31 +245,30 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   }, [scriptKey])
   const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
   const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
-  const bookmarked = usableMark(markedLine(marks, scriptKey), lines.length)
+  const savedMarks = bookmarkLines(marks, scriptKey, lines.length)
+  const bookmarked = latestBookmark(marks, scriptKey, lines.length)
   const fresh = useMemo(() => analyzed.map((tokens) => lineHasFreshWord(tokens, known)), [analyzed, known])
   const visibleIndexes = useMemo(
-    () => filterManuscript(lines, find, speaker, lineScope, bookmarked, fresh),
-    [lines, find, speaker, lineScope, bookmarked, fresh],
+    () => filterManuscript(lines, find, speaker, lineScope, savedMarks, fresh),
+    [lines, find, speaker, lineScope, savedMarks, fresh],
   )
   const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
   const finding = filterActive(find, speaker, lineScope)
-  const findMiss = lineScope === 'mark' && bookmarked == null ? BOOKMARK_EMPTY : filterMissLabel(visibleIndexes.length, finding)
+  const findMiss = lineScope === 'mark' && savedMarks.length === 0 ? BOOKMARK_EMPTY : filterMissLabel(visibleIndexes.length, finding)
   const audible = useMemo(() => audibleIndexes(lines, visibleIndexes), [lines, visibleIndexes])
   const linesRef = useRef(lines)
   linesRef.current = lines
   const holdScroll = useRef(false)
 
-  function pinLine(line: number) {
+  function toggleBookmark(line: number) {
     if (!scriptKey) return
-    const next = rememberLine(marks, scriptKey, line)
-    if (next === marks) return
+    const next = toggleMark(marks, scriptKey, line)
     setMarks(next)
     saveMarks(browserPrefStore(), next)
   }
 
   function selectToken(line: number, token: number) {
     setSelected({ line, token })
-    pinLine(line)
   }
 
   function resume(line: number) {
@@ -1007,10 +1006,8 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
         return
       }
       if (action === 'bookmark') {
-        if (!scriptKey || selected == null) return
-        const next = toggleMark(marks, scriptKey, selected.line)
-        setMarks(next)
-        saveMarks(browserPrefStore(), next)
+        if (selected == null) return
+        toggleBookmark(selected.line)
         return
       }
       if (action === 'translate') {
@@ -1033,10 +1030,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       }
       const spots = contentSpots(analyzed.map((tokens) => ({ tokens }))).filter((spot) => visibleSet.has(spot.line))
       const next = moveSelection(spots, selected, action === 'next' ? 1 : -1)
-      if (next) {
-        setSelected(next)
-        pinLine(next.line)
-      }
+      if (next) setSelected(next)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -1530,7 +1524,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                       className={lineScope === scope ? 'scope-btn is-active' : 'scope-btn'}
                       onClick={() => setLineScope(scope)}
                     >
-                      {LINE_SCOPE_LABEL[scope]}
+                      {scope === 'mark' ? bookmarkScopeLabel(savedMarks.length) : LINE_SCOPE_LABEL[scope]}
                     </button>
                   </span>
                 ))}
@@ -1655,7 +1649,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
             const mark = (
               <span className="line-actions">
                 {scriptKey && (
-                  <button type="button" className="text-btn line-mark" onClick={() => pinLine(index)}>
+                  <button type="button" className="text-btn line-mark" onClick={() => toggleBookmark(index)}>
                     书签
                   </button>
                 )}
