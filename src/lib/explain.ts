@@ -1,4 +1,4 @@
-import { lookupLex } from './dictionary.ts'
+import { lookupToken } from './dictionary.ts'
 import { posLabel, type AnalyzedToken } from './tokens.ts'
 
 const FORM_CN: Record<string, string> = {
@@ -136,7 +136,7 @@ function grammarLine(token: AnalyzedToken, next: AnalyzedToken[], prev?: Analyze
 export function explainLocally(tokens: AnalyzedToken[], index: number): string {
   const token = tokens[index]
   if (!token) return '这里没有可讲解的词。'
-  const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+  const entry = lookupToken(token)
   const next = following(tokens, index)
   const prev = contentBefore(tokens, index)
   const reading = entry?.reading || token.reading

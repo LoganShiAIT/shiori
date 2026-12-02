@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { exampleRemovePrompt, listedExamples, nextExampleIndex, reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
+import { cardSurfaceLabel, exampleRemovePrompt, listedExamples, nextExampleIndex, reviewBackNote, reviewSentence, type KnowledgeCard } from '../lib/cards.ts'
 import { clozeSpan } from '../lib/cloze.ts'
 import {
   applyUndo,
@@ -557,6 +557,7 @@ function CardFace({
   const dropIndex = examples.findIndex((item) => item.sentence === sentence)
   const dropPrompt = exampleRemovePrompt(examples.length)
   const speech = reviewSpeechControls(mode, revealed)
+  const surfaceLabel = revealed ? cardSurfaceLabel(card) : null
   const [confirmDrop, setConfirmDrop] = useState(false)
   useEffect(() => {
     setConfirmDrop(false)
@@ -584,6 +585,7 @@ function CardFace({
           {card.reading}
         </p>
       )}
+      {surfaceLabel && <p className="card-surface">{surfaceLabel}</p>}
       {plan.meaning && <p className="card-meaning">{card.meaning}</p>}
       {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
       {plan.cloze && (

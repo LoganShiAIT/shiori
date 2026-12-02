@@ -51,7 +51,8 @@ import type { ScriptLine } from '../lib/parseScript.ts'
 import { browserClipboard, createExplainer } from '../lib/ports.ts'
 import { browserSpeech, haltSpeech, readingSpeech } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
-import { lookupLex } from '../lib/dictionary.ts'
+import { lookupToken } from '../lib/dictionary.ts'
+import { morphologyFor } from '../lib/morphology.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
 import { GameHookPanel } from './GameHook.tsx'
@@ -229,7 +230,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
     const explainer = createExplainer()
     if (explainer.source === 'local') return
     let cancel = false
-    const gloss = lookupLex(activeToken.lemma, activeToken.reading, activeToken.pos, activeToken.posDetail)
+    const gloss = lookupToken(activeToken)
     void explainer
       .explain({
         sentence: activeLine.text,
@@ -475,8 +476,13 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }
 
   const entry = activeToken
-    ? lookupLex(activeToken.lemma, activeToken.reading, activeToken.pos, activeToken.posDetail)
+    ? lookupToken(activeToken)
     : undefined
+  const shownReading = entry?.reading || activeToken?.reading || ''
+  const morph =
+    activeToken && activeTokens && selected
+      ? morphologyFor(activeTokens, selected.token, entry?.lemma === activeToken.lemma ? (entry?.reading ?? '') : '')
+      : { lemma: null, lemmaReading: null, conjugation: null, usage: null }
   const selectionKey = selected && activeLine ? `${selected.line}:${selected.token}:${activeLine.text}` : ''
   const modelNote = explainLabel === '模型讲解' && remoteKey === selectionKey
   const shownLabel = modelNote ? '模型讲解' : '本地讲解'
@@ -822,7 +828,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 <h2 className="lemma jp" lang="ja">
                   {activeToken.lemma}
                 </h2>
-                <SpeakButton text={readingSpeech(activeToken.reading, activeToken.lemma)} label="朗读" />
+                <SpeakButton text={readingSpeech(shownReading, activeToken.lemma)} label="朗读" />
               </div>
               {entry?.reading && entry.reading !== activeToken.lemma && (
                 <p className="reading kana" lang="ja">
@@ -838,6 +844,32 @@ export function Reader({ go }: { go: (to: string) => void }) {
               {activeToken.surface !== activeToken.lemma && (
                 <p className="surface-note">
                   句中写作<span className="jp" lang="ja">「{activeToken.surface}」</span>
+                </p>
+              )}
+              {morph.lemma && (
+                <p className="morph-line">
+                  <span className="morph-label">原型</span>
+                  <span className="jp" lang="ja">
+                    {morph.lemma}
+                  </span>
+                  {morph.lemmaReading && (
+                    <span className="kana" lang="ja">
+                      {' '}
+                      {morph.lemmaReading}
+                    </span>
+                  )}
+                </p>
+              )}
+              {morph.conjugation && (
+                <p className="morph-line">
+                  <span className="morph-label">活用</span>
+                  {morph.conjugation}
+                </p>
+              )}
+              {morph.usage && (
+                <p className="morph-line">
+                  <span className="morph-label">句中用法</span>
+                  {morph.usage}
                 </p>
               )}
               <p className="meaning">{glossLine(activeToken, entry?.meanings)}</p>
@@ -906,6 +938,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   card={prefillNewWord({
                     tokenReading: activeToken.reading,
                     lexiconReading: entry?.reading,
+                    dictionaryReading: activeToken.surface !== activeToken.lemma ? entry?.reading : undefined,
                     lexiconMeanings: entry?.meanings,
                     localExplanation,
                   })}

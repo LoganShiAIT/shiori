@@ -1,4 +1,5 @@
-import { summarizeContent, lookupLex } from './dictionary.ts'
+import { summarizeContent, lookupToken } from './dictionary.ts'
+import { inflectedWriting } from './morphology.ts'
 import { explainLocally, glossLine } from './explain.ts'
 import { emptyFsrs, gradeFsrs, type GradeName, type StoredFsrs } from './schedule.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from './study.ts'
@@ -83,20 +84,28 @@ export function applyCardEdits(card: KnowledgeCard, edits: CardEdits): Knowledge
   }
 }
 
+/** The written inflection, when the headword is the dictionary form. */
+export function cardSurfaceLabel(card: { surface?: string; lemma: string }): string | null {
+  const surface = card.surface?.trim()
+  if (!surface || surface === card.lemma) return null
+  return `句中「${surface}」`
+}
+
 export function reviewBackNote(card: { note?: string }, revealed: boolean): string | null {
   if (!revealed) return null
   const note = card.note?.trim() ?? ''
   return note || null
 }
 
-/** Fields shown before 加入卡片. Reading comes from the tokenizer; gloss from the lexicon, or the local explanation when the lexicon has none. */
+/** Fields shown before 加入卡片. An inflected word prefers the dictionary reading over the conjugated one. */
 export function prefillNewWord(input: {
   tokenReading: string
   lexiconReading?: string
   lexiconMeanings?: string[]
   localExplanation: string
+  dictionaryReading?: string
 }): CardEdits {
-  const reading = input.tokenReading.trim() || input.lexiconReading?.trim() || ''
+  const reading = input.dictionaryReading?.trim() || input.tokenReading.trim() || input.lexiconReading?.trim() || ''
   const meaning =
     input.lexiconMeanings && input.lexiconMeanings.length > 0
       ? input.lexiconMeanings.join('；')
@@ -263,13 +272,14 @@ export function draftWordCard(input: {
   if (!token) {
     throw new Error('没有选中的词')
   }
-  const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+  const entry = lookupToken(token)
+  const writing = inflectedWriting(input.tokens, input.index)
   return {
     deckId: input.deckId,
     kind: 'word',
     lemma: token.lemma,
     reading: entry?.reading || token.reading || token.surface,
-    surface: token.surface,
+    surface: writing ?? token.surface,
     meaning: glossLine(token, entry?.meanings),
     sentence: input.sentence,
     sentenceReading: sentenceReading(input.tokens),
