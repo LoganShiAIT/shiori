@@ -3,7 +3,8 @@ import { normalizeKnownList } from './known.ts'
 import { mergeUserDictionary, normalizeUserDictionary, type UserDictEntry } from './userDict.ts'
 import type { StoredFsrs } from './schedule.ts'
 import type { Deck, ShioriPrefs } from './db.ts'
-import type { StoredScript } from './paste.ts'
+import { PASTE_TITLE, type StoredScript } from './paste.ts'
+import { mergeMarks, normalizeMarks } from './reading.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -14,6 +15,7 @@ export type ShioriBackup = {
   prefs: ShioriPrefs
   knownWords: string[]
   userDictionary: UserDictEntry[]
+  marks: Record<string, number>
 }
 
 export type LibrarySnapshot = {
@@ -23,6 +25,7 @@ export type LibrarySnapshot = {
   prefs: ShioriPrefs
   knownWords: string[]
   userDictionary?: UserDictEntry[]
+  marks?: Record<string, number>
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -35,6 +38,7 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     prefs: snapshot.prefs,
     knownWords: normalizeKnownList(snapshot.knownWords),
     userDictionary: normalizeUserDictionary(snapshot.userDictionary),
+    marks: normalizeMarks(snapshot.marks),
   }
 }
 
@@ -63,8 +67,21 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       prefs: record.prefs ?? ({} as ShioriPrefs),
       knownWords: normalizeKnownList(record.knownWords),
       userDictionary: normalizeUserDictionary(record.userDictionary),
+      marks: normalizeMarks(record.marks),
     },
   }
+}
+
+/** One quiet line. Zero counts stay off the line. */
+export function backupReadSummary(backup: Pick<ShioriBackup, 'cards' | 'scripts' | 'knownWords' | 'userDictionary' | 'marks'>): string {
+  const parts: string[] = []
+  if (backup.cards.length > 0) parts.push(`${backup.cards.length} 张卡`)
+  if (backup.scripts.length > 0) parts.push(`${backup.scripts.length} 篇原稿`)
+  const marks = Object.keys(backup.marks).length
+  if (marks > 0) parts.push(`${marks} 处书签`)
+  if (backup.knownWords.length > 0) parts.push(`${backup.knownWords.length} 条熟词`)
+  if (backup.userDictionary.length > 0) parts.push(`${backup.userDictionary.length} 条词典`)
+  return parts.length > 0 ? `已读入：${parts.join(' · ')}` : '已读入备份。'
 }
 
 function fsrsRank(fsrs: StoredFsrs | undefined): number {
@@ -123,8 +140,15 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
 
   const scripts = [...current.scripts]
   for (const script of incoming.scripts) {
-    if (scripts.some((item) => item.id === script.id || item.sourceText === script.sourceText)) continue
-    scripts.push(script)
+    const existing = scripts.find((item) => item.id === script.id || item.sourceText === script.sourceText)
+    if (!existing) {
+      scripts.push(script)
+      continue
+    }
+    const named = script.title.trim()
+    if (!named || named === PASTE_TITLE || named === existing.title) continue
+    const index = scripts.indexOf(existing)
+    scripts[index] = { ...existing, title: named, titleZh: script.titleZh.trim() || named }
   }
 
   const chosen = incoming.prefs?.chosenDeckId
@@ -136,5 +160,6 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     prefs: { ...current.prefs, chosenDeckId },
     knownWords: normalizeKnownList([...(current.knownWords ?? []), ...(incoming.knownWords ?? [])]),
     userDictionary: mergeUserDictionary(current.userDictionary ?? [], incoming.userDictionary ?? []),
+    marks: mergeMarks(current.marks, incoming.marks),
   }
 }

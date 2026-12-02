@@ -32,10 +32,15 @@ import {
   readStart,
 } from '../lib/continuousRead.ts'
 import {
+  BOOKMARK_EMPTY,
+  LINE_SCOPES,
+  LINE_SCOPE_LABEL,
   filterActive,
   filterCountLabel,
   filterManuscript,
   filterMissLabel,
+  lineHasFreshWord,
+  type LineScope,
   forgetLine,
   loadMarks,
   manuscriptSpeakers,
@@ -179,6 +184,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [find, setFind] = useState('')
   const [speaker, setSpeaker] = useState<string | null>(null)
+  const [lineScope, setLineScope] = useState<LineScope>('all')
   const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [hitList, setHitList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
@@ -238,11 +244,16 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     setLineTranslations({})
   }, [scriptKey])
   const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
-  const visibleIndexes = useMemo(() => filterManuscript(lines, find, speaker), [lines, find, speaker])
-  const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
-  const finding = filterActive(find, speaker)
-  const findMiss = filterMissLabel(visibleIndexes.length, finding)
+  const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
   const bookmarked = usableMark(markedLine(marks, scriptKey), lines.length)
+  const fresh = useMemo(() => analyzed.map((tokens) => lineHasFreshWord(tokens, known)), [analyzed, known])
+  const visibleIndexes = useMemo(
+    () => filterManuscript(lines, find, speaker, lineScope, bookmarked, fresh),
+    [lines, find, speaker, lineScope, bookmarked, fresh],
+  )
+  const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
+  const finding = filterActive(find, speaker, lineScope)
+  const findMiss = lineScope === 'mark' && bookmarked == null ? BOOKMARK_EMPTY : filterMissLabel(visibleIndexes.length, finding)
   const audible = useMemo(() => audibleIndexes(lines, visibleIndexes), [lines, visibleIndexes])
   const linesRef = useRef(lines)
   linesRef.current = lines
@@ -370,7 +381,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     } catch {
       /* no voice in this browser */
     }
-  }, [scriptKey, find, speaker, showEditor])
+  }, [scriptKey, find, speaker, lineScope, showEditor])
 
   useEffect(
     () => () => {
@@ -873,7 +884,6 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     }
   }, [selected, activeToken, activeLine, aiSaved, retell, lines, sample?.id, savedScript?.id, localMeaning, entry, shownReading])
   const saved = useMemo(() => savedLemmas(library.cards, activeDeckId), [library.cards, activeDeckId])
-  const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
   const vocab = useMemo(
     () =>
       indexVocabulary(
@@ -1510,6 +1520,22 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 onChange={(event) => setFind(event.target.value)}
               />
             </label>
+            {!vocabOpen && (
+              <p className="ruby-switch line-scope">
+                {LINE_SCOPES.map((scope, index) => (
+                  <span key={scope}>
+                    {index > 0 && <span className="scope-dot">·</span>}
+                    <button
+                      type="button"
+                      className={lineScope === scope ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setLineScope(scope)}
+                    >
+                      {LINE_SCOPE_LABEL[scope]}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            )}
             {speakers.length >= 2 && !vocabOpen && (
               <p className="ruby-switch find-speakers">
                 <button
@@ -1542,6 +1568,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   onClick={() => {
                     setFind('')
                     setSpeaker(null)
+                    setLineScope('all')
                   }}
                 >
                   清除

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { memoryStore } from './aiExplain.ts'
 import {
+  BOOKMARK_EMPTY,
   filterActive,
   filterCountLabel,
   filterManuscript,
   filterMissLabel,
+  lineHasFreshWord,
   forgetLine,
   loadMarks,
   manuscriptSpeakers,
@@ -53,6 +55,34 @@ describe('manuscript search', () => {
     expect(filterMissLabel(0, true)).toBe('没有这句。')
     expect(filterMissLabel(0, false)).toBeNull()
     expect(filterMissLabel(2, true)).toBeNull()
+  })
+
+  it('keeps unknown sentences and the bookmark, and stacks with search', () => {
+    const fresh = [
+      lineHasFreshWord([{ lemma: '窓', clickable: true, pos: '名詞' }], new Set()),
+      lineHasFreshWord(
+        [
+          { lemma: 'の', clickable: true, pos: '助詞' },
+          { lemma: '。', clickable: false, pos: '記号' },
+        ],
+        new Set(),
+      ),
+      lineHasFreshWord([{ lemma: '空', clickable: true, pos: '名詞' }], new Set(['空'])),
+      false,
+      lineHasFreshWord([{ lemma: '青', clickable: true, pos: '名詞' }], new Set()),
+    ]
+    expect(fresh[0]).toBe(true)
+    expect(fresh[1]).toBe(false)
+    expect(fresh[2]).toBe(false)
+    expect(filterManuscript(lines, '', null, 'unknown', null, fresh)).toEqual([0, 4])
+    expect(filterManuscript(lines, '青', null, 'unknown', null, fresh)).toEqual([4])
+    expect(filterManuscript(lines, '', '小春', 'unknown', null, fresh)).toEqual([4])
+    expect(filterManuscript(lines, '', null, 'mark', null, fresh)).toEqual([])
+    expect(filterManuscript(lines, '', null, 'mark', 2, fresh)).toEqual([2])
+    expect(filterManuscript(lines, '青', null, 'mark', 2, fresh)).toEqual([])
+    expect(filterActive('', null, 'unknown')).toBe(true)
+    expect(filterActive('  ', null)).toBe(false)
+    expect(BOOKMARK_EMPTY).toBe('这篇还没有书签')
   })
 })
 

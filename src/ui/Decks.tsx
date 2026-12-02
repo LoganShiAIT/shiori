@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
+import { TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
 import { APKG_EMPTY, APKG_PACKING, apkgDeckName, buildApkgFile, downloadBytes, type ApkgCard } from '../lib/ankiApkg.ts'
-import { exportBackup, parseBackup } from '../lib/backup.ts'
+import { backupReadSummary, exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref } from '../lib/deckActions.ts'
 import {
@@ -18,6 +18,8 @@ import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTarg
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
+import { loadMarks, mergeMarks, saveMarks } from '../lib/reading.ts'
+import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import { DICT_EMPTY, DICT_REMOVE, dictImportNote, listedUserDict, mergeDictRows, parseDictTsv, userDictLabel, userDictTsv } from '../lib/userDict.ts'
 import { batchLabel, batchRemoveConfirm, pruneBatch, withBatchId } from '../lib/deckBatch.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -95,6 +97,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         },
         knownWords: library.knownWords,
         userDictionary: library.userDictionary,
+        marks: loadMarks(browserPrefStore()),
       },
       new Date(),
     )
@@ -114,7 +117,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
         return
       }
       await library.importBackup(parsed.backup)
-      setNotice(BACKUP_SUCCESS)
+      saveMarks(browserPrefStore(), mergeMarks(loadMarks(browserPrefStore()), parsed.backup.marks))
+      setNotice(backupReadSummary(parsed.backup))
     } catch {
       setNotice('没有读到备份。')
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportBackup, mergeBackup, parseBackup } from './backup.ts'
+import { backupReadSummary, exportBackup, mergeBackup, parseBackup } from './backup.ts'
 import { createKnowledgeCard, draftWordCard, withFirstExample, type KnowledgeCard } from './cards.ts'
 import { defaultDeck, defaultPrefs, type Deck } from './db.ts'
 import type { AnalyzedToken } from './tokens.ts'
@@ -95,6 +95,7 @@ describe('backup', () => {
         prefs: defaultPrefs(),
         knownWords: [],
         userDictionary: [],
+        marks: {},
       },
     )
     const kept = merged.cards.find((item) => item.lemma === '手紙')
@@ -116,6 +117,7 @@ describe('backup', () => {
         prefs: { ...defaultPrefs(), chosenDeckId: 'trip' },
         knownWords: [],
         userDictionary: [],
+        marks: {},
       },
     )
     expect(restored.prefs.chosenDeckId).toBe('trip')
@@ -170,6 +172,72 @@ describe('backup', () => {
     expect(merged.cards[0]?.meaning).toBe('一块儿')
     expect(merged.cards[0]?.note).toBe('留在图工室')
     expect(merged.cards[0]?.fsrs.reps).toBe(2)
+  })
+
+  it('restores a full library, including a renamed manuscript, bookmarks, known words, and the dictionary', () => {
+    const saved = card('窓', deck.id, 4, '留着进度')
+    saved.fsrs = { ...saved.fsrs, stability: 12, scheduled_days: 9, due: '2026-06-01T00:00:00.000Z' }
+    const file = exportBackup(
+      {
+        decks: [deck],
+        cards: [saved],
+        scripts: [
+          {
+            id: 'paste-rain',
+            title: '雨の章',
+            titleZh: '雨の章',
+            blurb: '',
+            lines: [{ type: 'speech', speaker: '小春', text: 'まだ降ってる。' }],
+            sourceText: '小春：まだ降ってる。',
+            createdAt: now.toISOString(),
+          },
+        ],
+        prefs: defaultPrefs(),
+        knownWords: ['空', '空'],
+        userDictionary: [{ term: '小春', reading: 'こはる', meaning: '人名', updatedAt: now.toISOString() }],
+        marks: { 'paste-rain': 0, ' ': 2 },
+      },
+      now,
+    )
+    const parsed = parseBackup(JSON.stringify(file))
+    expect(parsed.ok).toBe(true)
+    if (!parsed.ok) return
+    expect(parsed.backup.cards[0]?.fsrs).toMatchObject({ reps: 4, stability: 12, due: '2026-06-01T00:00:00.000Z' })
+    expect(parsed.backup.marks).toEqual({ 'paste-rain': 0 })
+    const merged = mergeBackup(
+      {
+        decks: [deck],
+        cards: [],
+        scripts: [
+          {
+            id: 'paste-rain',
+            title: '粘贴文本',
+            titleZh: '粘贴文本',
+            blurb: '',
+            lines: [{ type: 'speech', speaker: '小春', text: 'まだ降ってる。' }],
+            sourceText: '小春：まだ降ってる。',
+            createdAt: now.toISOString(),
+          },
+        ],
+        prefs: defaultPrefs(),
+        knownWords: ['窓'],
+        userDictionary: [],
+        marks: { 'other-script': 3 },
+      },
+      parsed.backup,
+    )
+    expect(merged.scripts[0]?.title).toBe('雨の章')
+    expect(merged.cards[0]?.fsrs.reps).toBe(4)
+    expect(merged.knownWords).toEqual(['空', '窓'])
+    expect(merged.userDictionary?.map((entry) => entry.term)).toEqual(['小春'])
+    expect(merged.marks).toEqual({ 'other-script': 3, 'paste-rain': 0 })
+    expect(backupReadSummary(parsed.backup)).toBe('已读入：1 张卡 · 1 篇原稿 · 1 处书签 · 1 条熟词 · 1 条词典')
+    const legacy = parseBackup(JSON.stringify({ version: 1, decks: [deck], cards: [] }))
+    expect(legacy.ok).toBe(true)
+    if (!legacy.ok) return
+    expect(legacy.backup.marks).toEqual({})
+    expect(legacy.backup.userDictionary).toEqual([])
+    expect(backupReadSummary(legacy.backup)).toBe('已读入备份。')
   })
 
   it('names an empty file, a non-JSON file, and a file without the library', () => {
