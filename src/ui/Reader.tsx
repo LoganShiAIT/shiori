@@ -197,7 +197,7 @@ import { CardEdit } from './CardEdit.tsx'
 import { GameHookPanel } from './GameHook.tsx'
 import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
-import { SpeakButton } from './Speak.tsx'
+import { SlowReplay, SpeakButton } from './Speak.tsx'
 import { useTokenizer } from './useTokenizer.ts'
 
 type SourceId = string
@@ -1910,6 +1910,12 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   {readingLine != null && <span className="read-progress">{readProgress(audible, readingLine)}</span>}
                 </>
               )}
+              {(readingLine != null || activeLine) && (
+                <SlowReplay
+                  text={(readingLine != null ? lines[readingLine] : activeLine)?.text ?? ''}
+                  voiceURI={voiceOf(readingLine != null ? lines[readingLine] : activeLine)}
+                />
+              )}
               {speakers.length > 0 && (
                 <button
                   type="button"
@@ -2443,6 +2449,10 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   label="朗读"
                   voiceURI={voiceOf(lines[phrase.line])}
                 />
+                <SlowReplay
+                  text={readingSpeech(phraseReading || phrase.reading, phrase.text)}
+                  voiceURI={voiceOf(lines[phrase.line])}
+                />
               </div>
               <label className="phrase-field">
                 <span>读音</span>
@@ -2472,6 +2482,14 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                       : (lines[phrase.line]?.text ?? '')
                   }
                   label="读这句"
+                  voiceURI={voiceOf(lines[phrase.line])}
+                />
+                <SlowReplay
+                  text={
+                    analyzed[phrase.line] && analyzed[phrase.line].length > 0
+                      ? sentenceReading(analyzed[phrase.line])
+                      : (lines[phrase.line]?.text ?? '')
+                  }
                   voiceURI={voiceOf(lines[phrase.line])}
                 />
                 <button type="button" className="text-btn" onClick={() => toggleLineTranslation(phrase.line)}>
@@ -2521,6 +2539,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   {activeToken.lemma}
                 </h2>
                 <SpeakButton text={readingSpeech(shownReading, activeToken.lemma)} label="朗读" voiceURI={voiceOf(activeLine)} />
+                <SlowReplay text={readingSpeech(shownReading, activeToken.lemma)} voiceURI={voiceOf(activeLine)} />
               </div>
               {shownReading && shownReading !== activeToken.lemma && (
                 <p className="reading kana" lang="ja">
@@ -2688,6 +2707,20 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                         : activeLine.text
                   }
                   label="读这句"
+                  voiceURI={voiceOf(activeLine)}
+                />
+                <SlowReplay
+                  text={
+                    savedCard && listedExamples(savedCard).length > 1
+                      ? readingSpeech(
+                          listedExamples(savedCard).find((item) => item.sentence === reviewSentence(savedCard))
+                            ?.sentenceReading ?? '',
+                          reviewSentence(savedCard),
+                        )
+                      : activeTokens
+                        ? sentenceReading(activeTokens)
+                        : activeLine.text
+                  }
                   voiceURI={voiceOf(activeLine)}
                 />
                 {selected && (

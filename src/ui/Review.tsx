@@ -56,7 +56,7 @@ import {
 import { loadCharacterVoices, voiceForReview } from '../lib/characterVoices.ts'
 import { placeSnoozed, snoozeHint, snoozeIsLast } from '../lib/reviewQueue.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
-import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
+import { SLOW_SPEECH_RATE, browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
 import { DEFAULT_VOICE_LABEL, listJapaneseVoices, loadVoiceURI, saveVoiceURI, type VoiceOption } from '../lib/voice.ts'
 import {
   REVIEW_HINT,
@@ -107,7 +107,8 @@ import {
 } from '../lib/aiExplain.ts'
 import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
-import { SpeakButton } from './Speak.tsx'
+import { SlowReplay, SpeakButton } from './Speak.tsx'
+import { CYCLE_LABEL, cycleExamples, nextCycle, showCycle, type CycleExample } from '../lib/exampleCycle.ts'
 import { useTokenizer } from './useTokenizer.ts'
 import type { TokenizerLike } from '../lib/browserTokenizer.ts'
 
@@ -128,6 +129,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [recapIds, setRecapIds] = useState<string[] | null>(null)
   const [hardIds, setHardIds] = useState<string[]>([])
   const [noted, setNoted] = useState(false)
+  const [cycle, setCycle] = useState({ id: '', at: 0 })
   const notedTimer = useRef<number | null>(null)
   useEffect(
     () => () => {
@@ -169,6 +171,27 @@ export function Review({ go }: { go: (to: string) => void }) {
       ...library.scripts.map((item) => ({ id: item.id, title: item.title, lines: item.lines })),
     ],
     [library.scripts],
+  )
+  const books = useMemo(
+    () => {
+      if (!tokenizer) return []
+      return catalog.map((book) => ({
+        id: book.id,
+        title: book.title,
+        lines: book.lines.map((line) => {
+          const full = line as { text: string; type?: string; speaker?: string }
+          return { text: full.text, speaker: full.type === 'speech' ? (full.speaker ?? '') : '' }
+        }),
+        tokens: book.lines.map((line) =>
+          applyUserReadings(analyzeLine((text) => tokenizer.tokenize(text), line.text), library.userDictionary).map((token) => ({
+            lemma: token.lemma,
+            surface: token.surface,
+            reading: token.reading,
+          })),
+        ),
+      }))
+    },
+    [tokenizer, catalog, library.userDictionary],
   )
   const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
   const limitIds = recapIds ?? (cardIds ? [...cardIds] : null)
@@ -241,6 +264,21 @@ export function Review({ go }: { go: (to: string) => void }) {
   )
   const focused = focusId ? pool.find((card) => card.id === focusId) : undefined
   const current = focused ?? (scope === 'due' ? queue[0] : queue[index])
+  const turns = useMemo(() => (current ? cycleExamples(current, books) : []), [current, books])
+  const cycleAt = cycle.id === current?.id ? cycle.at : 0
+  const shownExample: CycleExample | undefined = turns[cycleAt] ?? turns[0]
+  const shownSentence = shownExample?.text || (current ? reviewSentence(current) : '')
+  function cycleSentence() {
+    if (!current || !showCycle(turns)) return
+    setCycle({ id: current.id, at: nextCycle(cycleAt, turns.length) })
+  }
+  function voiceForShown(card: KnowledgeCard) {
+    return voiceForReview(loadCharacterVoices(browserPrefStore()), {
+      speaker: shownExample && card.id === current?.id ? shownExample.speaker : card.speaker,
+      scriptId: shownExample && card.id === current?.id ? shownExample.scriptId : card.scriptId,
+      sentence: shownExample && card.id === current?.id ? shownExample.text : reviewSentence(card),
+    })
+  }
   const speechContext = useRef<{ cardId: string; mode: StudyMode } | null>(null)
 
   useEffect(() => {
@@ -262,14 +300,14 @@ export function Review({ go }: { go: (to: string) => void }) {
     const text = autoSpeechText(speechPrefs.front, revealed, {
       lemma: current.lemma,
       reading: current.reading,
-      sentence: reviewSentence(current),
+      sentence: shownSentence,
     })
     try {
-      speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
+      speakText(browserSpeech(voiceForShown(current)), text)
     } catch {
       /* no voice in this browser */
     }
-  }, [current, revealed, speechPrefs.auto, speechPrefs.front, studyMode])
+  }, [current, revealed, speechPrefs.auto, speechPrefs.front, studyMode, shownSentence])
 
   const listenSeen = useRef<{ cardId: string; mode: StudyMode } | null>(null)
   useEffect(() => {
@@ -280,14 +318,14 @@ export function Review({ go }: { go: (to: string) => void }) {
     const text = autoSpeechText(speechPrefs.front, false, {
       lemma: current.lemma,
       reading: current.reading,
-      sentence: reviewSentence(current),
+      sentence: shownSentence,
     })
     try {
-      speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
+      speakText(browserSpeech(voiceForShown(current)), text)
     } catch {
       /* no voice in this browser */
     }
-  }, [current, studyMode, revealed, speechPrefs.front])
+  }, [current, studyMode, revealed, speechPrefs.front, shownSentence])
 
   useEffect(() => () => haltSpeech(browserSpeech()), [])
 
@@ -332,10 +370,24 @@ export function Review({ go }: { go: (to: string) => void }) {
         const text = autoSpeechText(speechPrefs.front, studyMode === 'listen' ? false : revealed, {
           lemma: current.lemma,
           reading: current.reading,
-          sentence: reviewSentence(current),
+          sentence: shownSentence,
         })
         try {
-          speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
+          speakText(browserSpeech(voiceForShown(current)), text)
+        } catch {
+          /* no voice in this browser */
+        }
+        return
+      }
+      if (action === 'slow' && current) {
+        event.preventDefault()
+        const text = autoSpeechText(speechPrefs.front, studyMode === 'listen' ? false : revealed, {
+          lemma: current.lemma,
+          reading: current.reading,
+          sentence: shownSentence,
+        })
+        try {
+          speakText(browserSpeech(voiceForShown(current), SLOW_SPEECH_RATE), text)
         } catch {
           /* no voice in this browser */
         }
@@ -886,21 +938,24 @@ export function Review({ go }: { go: (to: string) => void }) {
               const text = autoSpeechText(speechPrefs.front, false, {
                 lemma: current.lemma,
                 reading: current.reading,
-                sentence: reviewSentence(current),
+                sentence: shownSentence,
               })
               try {
-                speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
+                speakText(browserSpeech(voiceForShown(current)), text)
               } catch {
                 /* no voice in this browser */
               }
             }}
             scripts={catalog}
+            display={shownExample && cycle.id === current.id && !shownExample.origin ? shownExample : null}
+            canCycle={showCycle(turns)}
+            onCycle={cycleSentence}
             onOpenSource={() => {
-              const jump = readerJumpFor(current, catalog)
+              const jump = readerJumpFor(shownCard(current, shownExample, cycle.id), catalog)
               if (jump) go(readerHref(jump))
             }}
             onReturn={() => {
-              const href = returnToScriptHref(current, catalog)
+              const href = returnToScriptHref(shownCard(current, shownExample, cycle.id), catalog)
               if (href) go(href)
             }}
             onNextExample={
@@ -940,6 +995,18 @@ export function Review({ go }: { go: (to: string) => void }) {
       )}
     </section>
   )
+}
+
+function shownCard(card: KnowledgeCard, shown: CycleExample | undefined, cycleId: string): KnowledgeCard {
+  if (!shown || shown.origin || cycleId !== card.id) return card
+  return {
+    ...card,
+    sentence: shown.text,
+    speaker: shown.speaker,
+    scriptId: shown.scriptId || card.scriptId,
+    scriptTitle: shown.title || card.scriptTitle,
+    lineIndex: shown.line >= 0 ? shown.line : card.lineIndex,
+  }
 }
 
 function DictationRow({ card }: { card: KnowledgeCard }) {
@@ -1003,6 +1070,9 @@ function CardFace({
   onSaveEdits,
   onSnooze,
   scripts,
+  display = null,
+  canCycle = false,
+  onCycle,
 }: {
   card: KnowledgeCard
   mode: StudyMode
@@ -1025,18 +1095,42 @@ function CardFace({
   onSaveEdits?: (edits: CardEdits) => void
   onSnooze?: () => void
   scripts: ScriptRef[]
+  display?: CycleExample | null
+  canCycle?: boolean
+  onCycle?: () => void
 }) {
-  const sentence = reviewSentence(card)
+  const view = display
+    ? {
+        ...card,
+        sentence: display.text,
+        speaker: display.speaker,
+        scriptId: display.scriptId || card.scriptId,
+        scriptTitle: display.title || card.scriptTitle,
+        lineIndex: display.line >= 0 ? display.line : card.lineIndex,
+      }
+    : card
+  const sentence = display?.text || reviewSentence(card)
   const contextFront = shownFront(front, sentence) === 'context' && !revealed
   const plan = facePlan(mode, revealed)
   const tokens: AnalyzedToken[] = tokenizer
     ? applyUserReadings(analyzeLine((text) => tokenizer.tokenize(text), sentence), userDictionary)
     : []
-  const meta = sourceLine(manuscriptTitle(card, scripts), card.speaker)
+  const meta = sourceLine(manuscriptTitle(view, scripts), view.speaker)
+  const slowText = autoSpeechText(front, revealed, { lemma: card.lemma, reading: card.reading, sentence })
+  const slowVoice = voiceForReview(loadCharacterVoices(browserPrefStore()), {
+    speaker: view.speaker,
+    scriptId: view.scriptId,
+    sentence,
+  })
+  const cycleButton = canCycle && onCycle && (
+    <button type="button" className="text-btn" onClick={onCycle}>
+      {CYCLE_LABEL}
+    </button>
+  )
   const span = card.kind === 'word' ? clozeSpan(sentence, { lemma: card.lemma, surface: card.surface }) : null
   const cloze = span && <PhraseText text={sentence} blank={span} />
-  const sourceJump = readerJumpFor(card, scripts)
-  const returnHref = returnToScriptHref(card, scripts)
+  const sourceJump = readerJumpFor(view, scripts)
+  const returnHref = returnToScriptHref(view, scripts)
   const examples = listedExamples(card)
   const dropIndex = examples.findIndex((item) => item.sentence === sentence)
   const dropPrompt = exampleRemovePrompt(examples.length)
@@ -1159,6 +1253,7 @@ function CardFace({
         <button type="button" className="text-btn listen-again" onClick={() => onReplay?.()}>
           {LISTEN_AGAIN}
         </button>
+        <SlowReplay text={slowText} voiceURI={slowVoice} />
         <DictationRow card={card} />
         <div className="card-actions">
           {onSnooze && (
@@ -1192,7 +1287,9 @@ function CardFace({
         </div>
         {sentence.trim() && (
           <div className="speak-line">
-            <SpeakButton text={tokens.length > 0 ? sentenceReading(tokens) : sentence} label="读这句" />
+            <SpeakButton text={tokens.length > 0 ? sentenceReading(tokens) : sentence} label="读这句" voiceURI={slowVoice} />
+            <SlowReplay text={sentence} voiceURI={slowVoice} />
+            {cycleButton}
           </div>
         )}
         {!revealed && <DictationRow card={card} />}
@@ -1228,7 +1325,8 @@ function CardFace({
           <h1 className="card-lemma jp" lang="ja">
             {card.lemma}
           </h1>
-          {speech.word && <SpeakButton text={readingSpeech(card.reading, card.lemma)} label="朗读" />}
+          {speech.word && <SpeakButton text={readingSpeech(card.reading, card.lemma)} label="朗读" voiceURI={slowVoice} />}
+          {speech.word && !speech.sentence && <SlowReplay text={slowText} voiceURI={slowVoice} />}
         </div>
       )}
       {plan.reading && (
@@ -1299,12 +1397,21 @@ function CardFace({
                   )
             }
             label="读这句"
+            voiceURI={slowVoice}
           />
+          <SlowReplay text={sentence} voiceURI={slowVoice} />
+          {(revealed || mode === 'context') && cycleButton}
           {revealed && (
             <button type="button" className="text-btn" onClick={explainCard}>
               AI 讲解
             </button>
           )}
+        </div>
+      )}
+      {(revealed || mode === 'context') && sentence.trim() && !speech.sentence && (
+        <div className="speak-line">
+          <SlowReplay text={sentence} voiceURI={slowVoice} />
+          {cycleButton}
         </div>
       )}
       {revealed && card.explanation && !editing && (

@@ -99,16 +99,20 @@ describe('review front', () => {
 
 describe('review keys and undo', () => {
   it('maps Space, the grade keys, R, and Z, and stays quiet inside an empty undo', () => {
-    expect(REVIEW_HINT).toBe('Space 翻面 · 1–4 评分 · R 朗读 · S 稍后再看 · Z 撤回')
+    expect(REVIEW_HINT).toBe('Space 翻面 · 1–4 评分 · R 朗读 · A 慢速再听 · S 稍后再看 · Z 撤回')
     expect(reviewKeyAction(' ', false, false)).toBe('flip')
     expect(reviewKeyAction(' ', true, false)).toBe('none')
     expect(reviewKeyAction('1', false, false)).toBe('none')
     expect(reviewKeyAction('1', true, false)).toBe('again')
     expect(reviewKeyAction('4', true, true)).toBe('easy')
     expect(reviewKeyAction('r', false, false)).toBe('speak')
+    expect(reviewKeyAction('a', false, false)).toBe('slow')
+    expect(reviewKeyAction('A', true, false)).toBe('slow')
     expect(reviewKeyAction('s', false, false)).toBe('snooze')
     expect(reviewKeyAction('S', true, false)).toBe('snooze')
     expect(reviewKeyWhen(false, 'INPUT', 's', true, false)).toBe('none')
+    expect(reviewKeyWhen(false, 'INPUT', 'a', false, false)).toBe('none')
+    expect(reviewKeyWhen(false, 'BUTTON', 'a', false, false)).toBe('slow')
     expect(reviewKeyWhen(true, 'DIV', 'S', false, false)).toBe('none')
     expect(reviewKeyAction('Enter', false, false)).toBe('flip')
     expect(reviewKeyAction('Enter', true, false)).toBe('none')

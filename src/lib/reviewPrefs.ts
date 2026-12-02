@@ -16,7 +16,7 @@ export const DEFAULT_SPEECH_PREFS: SpeechPrefs = {
   front: 'lemma',
 }
 
-export const REVIEW_HINT = 'Space 翻面 · 1–4 评分 · R 朗读 · S 稍后再看 · Z 撤回'
+export const REVIEW_HINT = 'Space 翻面 · 1–4 评分 · R 朗读 · A 慢速再听 · S 稍后再看 · Z 撤回'
 
 const STORAGE_KEY = 'shiori.speech'
 
@@ -144,9 +144,10 @@ export function reviewKeyAction(
   key: string,
   revealed: boolean,
   undoReady: boolean,
-): 'flip' | 'undo' | 'speak' | 'edit' | 'snooze' | 'again' | 'hard' | 'good' | 'easy' | 'none' {
+): 'flip' | 'undo' | 'speak' | 'slow' | 'edit' | 'snooze' | 'again' | 'hard' | 'good' | 'easy' | 'none' {
   if (key === 'z' || key === 'Z') return undoReady ? 'undo' : 'none'
   if (key === 's' || key === 'S') return 'snooze'
+  if (key === 'a' || key === 'A') return 'slow'
   if (key === 'r' || key === 'R') return 'speak'
   if (key === 'e' || key === 'E') return revealed ? 'edit' : 'none'
   if (key === ' ' || key === 'Enter') return revealed ? 'none' : 'flip'

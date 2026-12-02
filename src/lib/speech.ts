@@ -3,6 +3,9 @@ import { loadVoiceURI, resolveVoice } from './voice.ts'
 
 export const SPEECH_LANG = 'ja-JP'
 
+/** One slow replay. It does not replace the rate saved on this browser. */
+export const SLOW_SPEECH_RATE = 0.8
+
 export type SpeechUtterance = { text: string; lang: typeof SPEECH_LANG }
 
 export type SpeechHooks = { onend?: () => void }
@@ -160,7 +163,7 @@ export function endSpeech(id: string): void {
 }
 
 /** A preferred URI wins when that Japanese voice is still installed. Otherwise the global voice. */
-export function browserSpeech(preferred?: string): SpeechSink | null {
+export function browserSpeech(preferred?: string, rate?: number): SpeechSink | null {
   if (typeof window === 'undefined') return null
   const synth = window.speechSynthesis
   if (!synth || typeof synth.speak !== 'function' || typeof SpeechSynthesisUtterance === 'undefined') return null
@@ -178,7 +181,7 @@ export function browserSpeech(preferred?: string): SpeechSink | null {
         } catch {
           voice = null
         }
-        writeUtterance(next, utterance, currentSpeechRate(), voice)
+        writeUtterance(next, utterance, rate ?? currentSpeechRate(), voice)
         next.onend = () => hooks?.onend?.()
         synth.speak(next)
       } catch {

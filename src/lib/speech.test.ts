@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SLOW_SPEECH_RATE,
   SPEECH_LANG,
   canSpeak,
   closingMarkGroups,
@@ -45,6 +46,7 @@ describe('speech', () => {
     expect(speechRequest('空', true)).toEqual({ text: '空', lang: SPEECH_LANG })
     expect(speechRequest('  空を見る。  ', true)).toEqual({ text: '空を見る。', lang: SPEECH_LANG })
     expect(SPEECH_LANG).toBe('ja-JP')
+    expect(SLOW_SPEECH_RATE).toBe(0.8)
     const word = stub()
     expect(speakText(word.sink, '空')).toBe(true)
     expect(word.spoken).toEqual([{ text: '空', lang: 'ja-JP' }])
