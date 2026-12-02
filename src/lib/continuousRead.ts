@@ -4,6 +4,29 @@ export function readButtonLabel(playing: boolean): '连读' | '停读' {
   return playing ? '停读' : '连读'
 }
 
+export type ReadPhase = 'idle' | 'playing' | 'paused'
+
+export function readControls(phase: ReadPhase): { primary: '连读' | '暂停' | '继续'; stop: boolean } {
+  if (phase === 'playing') return { primary: '暂停', stop: true }
+  if (phase === 'paused') return { primary: '继续', stop: true }
+  return { primary: '连读', stop: false }
+}
+
+export function nextReadPhase(phase: ReadPhase, action: 'play' | 'pause' | 'resume' | 'stop'): ReadPhase {
+  if (action === 'stop') return 'idle'
+  if (action === 'pause' && phase === 'playing') return 'paused'
+  if (action === 'resume' && phase === 'paused') return 'playing'
+  if (action === 'play' && phase === 'idle') return 'playing'
+  return phase
+}
+
+/** A picked line wins. Otherwise stay on the line already reached, not back at the first. */
+export function resumeLine(current: number | null, picked: number | null, visible: readonly number[]): number | null {
+  if (picked != null && visible.includes(picked)) return picked
+  if (current != null && visible.includes(current)) return current
+  return visible[0] ?? null
+}
+
 /** Lines that still have something to say after stage parentheses are removed. */
 export function audibleIndexes(lines: readonly { text: string }[], visible: readonly number[]): number[] {
   return visible.filter((index) => withoutWrappingParens(lines[index]?.text ?? '').trim().length > 0)

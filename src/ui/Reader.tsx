@@ -35,10 +35,13 @@ import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrence
 import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
 import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
 import { phraseSlice } from '../lib/phrase.ts'
+import { chapterMarks, chapterTocLabel } from '../lib/chapters.ts'
+import type { ReadPhase } from '../lib/continuousRead.ts'
 import {
   advanceRead,
   audibleIndexes,
-  readButtonLabel,
+  readControls,
+  resumeLine,
   readOrder,
   readProgress,
   readStart,
@@ -201,6 +204,9 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [hitList, setHitList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
   const [readingLine, setReadingLine] = useState<number | null>(null)
+  const [readPhase, setReadPhase] = useState<ReadPhase>('idle')
+  const [tocOpen, setTocOpen] = useState(false)
+  const readPin = useRef<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
   const [markUnknown, setMarkUnknown] = useState(() => loadMarkUnknown(browserPrefStore()))
@@ -246,6 +252,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
   const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
   const lines = useMemo(() => sample?.lines ?? savedScript?.lines ?? [], [sample, savedScript])
+  const chapters = useMemo(() => chapterMarks(lines), [lines])
   const showEditor = source === 'paste' || editing
   useEffect(() => {
     const box = linesBox.current
@@ -307,6 +314,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       return
     }
     setPhrase(null)
+    if (readPhase !== 'idle') readPin.current = line
     setSelected({ line, token })
   }
 
@@ -391,7 +399,19 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     readSession.current += 1
     readQueue.current = []
     readOffset.current = -1
+    readPin.current = null
     setReadingLine(null)
+    setReadPhase('idle')
+    try {
+      haltSpeech(browserSpeech())
+    } catch {
+      /* no voice in this browser */
+    }
+  }
+
+  function pauseContinuous() {
+    readSession.current += 1
+    setReadPhase('paused')
     try {
       haltSpeech(browserSpeech())
     } catch {
@@ -418,6 +438,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
           const following = advanceRead(readQueue.current, index)
           if (following == null) {
             setReadingLine(null)
+            setReadPhase('idle')
             return
           }
           playContinuous(offset + 1, session)
@@ -429,21 +450,36 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     if (!spoke) {
       readSession.current += 1
       setReadingLine(null)
+      setReadPhase('idle')
     }
+  }
+
+  function playFrom(start: number) {
+    const session = readSession.current + 1
+    readSession.current = session
+    readPin.current = null
+    readQueue.current = readOrder(audible, start)
+    setReadPhase('playing')
+    playContinuous(0, session)
   }
 
   function startContinuous() {
     const start = readStart(audible, selected?.line ?? null, bookmarked)
     if (start == null) return
-    const session = readSession.current + 1
-    readSession.current = session
-    readQueue.current = readOrder(audible, start)
-    playContinuous(0, session)
+    playFrom(start)
+  }
+
+  function continueContinuous() {
+    const start = resumeLine(readingLine, readPin.current, audible)
+    if (start == null) return
+    playFrom(start)
   }
 
   useEffect(() => {
     readSession.current += 1
     setReadingLine(null)
+    setReadPhase('idle')
+    setTocOpen(false)
     try {
       haltSpeech(browserSpeech())
     } catch {
@@ -1594,9 +1630,18 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
               )}
               {audible.length > 0 && (
                 <>
-                  <button type="button" className="text-btn" onClick={() => (readingLine == null ? startContinuous() : stopContinuous())}>
-                    {readButtonLabel(readingLine != null)}
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => (readPhase === 'playing' ? pauseContinuous() : readPhase === 'paused' ? continueContinuous() : startContinuous())}
+                  >
+                    {readControls(readPhase).primary}
                   </button>
+                  {readControls(readPhase).stop && (
+                    <button type="button" className="text-btn" onClick={stopContinuous}>
+                      停读
+                    </button>
+                  )}
                   {readingLine != null && <span className="read-progress">{readProgress(audible, readingLine)}</span>}
                 </>
               )}
@@ -1610,11 +1655,37 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
               >
                 {vocabViewLabel(vocabOpen, unknownCount(vocab))}
               </button>
+              {chapters.length >= 2 && (
+                <button type="button" className={tocOpen ? 'text-btn is-active' : 'text-btn'} onClick={() => setTocOpen((open) => !open)}>
+                  {chapterTocLabel(chapters.length)}
+                </button>
+              )}
               {tokenizer && <span className="mastery-count">{masteryLabel(mastery.known, mastery.total)}</span>}
               <button type="button" className="text-btn" onClick={exportStudyNote}>
                 导出笔记
               </button>
             </p>
+          )}
+          {tocOpen && chapters.length >= 2 && (
+            <ol className="chapter-toc">
+              {chapters.map((chapter) => (
+                <li key={chapter.line}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTocOpen(false)
+                      setVocabOpen(false)
+                      resume(chapter.line)
+                    }}
+                  >
+                    <span className="jp" lang="ja">
+                      {chapter.title}
+                    </span>
+                    <span className="chapter-at">第 {chapter.line + 1} 句</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
           )}
         </header>
 

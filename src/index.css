@@ -638,6 +638,40 @@ button {
   margin: 8px 0 18px;
 }
 
+.chapter-toc {
+  list-style: none;
+  margin: 4px 0 18px;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.chapter-toc button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 9px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chapter-toc button:hover {
+  color: var(--ink);
+}
+
+.chapter-at {
+  flex: 0 0 auto;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--brown);
+}
+
 .resume-row .text-btn {
   padding: 0;
   color: var(--brown);

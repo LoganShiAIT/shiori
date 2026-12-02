@@ -3,11 +3,14 @@ import {
   advanceSession,
   audibleIndexes,
   closeSession,
+  nextReadPhase,
   openReadSession,
   readButtonLabel,
+  readControls,
   readOrder,
   readProgress,
   readStart,
+  resumeLine,
 } from './continuousRead.ts'
 
 const lines = [
@@ -56,5 +59,20 @@ describe('continuous read', () => {
     const other = openReadSession([4], null, null, switched.id)
     expect(other?.queue).toEqual([4])
     expect(advanceSession(opened, 1, switched.id)).toBe(opened)
+  })
+
+  it('pauses on the current line and resumes there, or from a newly picked line', () => {
+    expect(readControls('idle')).toEqual({ primary: '连读', stop: false })
+    expect(readControls('playing')).toEqual({ primary: '暂停', stop: true })
+    expect(readControls('paused')).toEqual({ primary: '继续', stop: true })
+    expect(nextReadPhase('idle', 'play')).toBe('playing')
+    expect(nextReadPhase('playing', 'pause')).toBe('paused')
+    expect(nextReadPhase('paused', 'resume')).toBe('playing')
+    expect(nextReadPhase('playing', 'stop')).toBe('idle')
+    expect(nextReadPhase('paused', 'stop')).toBe('idle')
+    expect(nextReadPhase('paused', 'play')).toBe('paused')
+    expect(resumeLine(4, null, visible)).toBe(4)
+    expect(resumeLine(4, 1, visible)).toBe(1)
+    expect(resumeLine(null, null, visible)).toBe(0)
   })
 })
