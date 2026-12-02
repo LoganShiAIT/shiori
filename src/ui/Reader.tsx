@@ -48,12 +48,34 @@ import {
   type StoredScript,
 } from '../lib/paste.ts'
 import type { ScriptLine } from '../lib/parseScript.ts'
-import { browserClipboard, createExplainer } from '../lib/ports.ts'
+import {
+  aiFailureNote,
+  browserStore,
+  buildExplainMessages,
+  completeChat,
+  dialogueContext,
+  dropExplainCache,
+  explanationCacheKey,
+  loadAiSettings,
+  loadExplainCache,
+  prefillMeaning,
+  readExplainCache,
+  resolveAiSettings,
+  saveAiSettings,
+  saveExplainCache,
+  parseAiExplanation,
+  writeExplainCache,
+  type AiSections,
+  type AiSettings,
+  type ParsedExplanation,
+} from '../lib/aiExplain.ts'
+import { browserClipboard } from '../lib/ports.ts'
 import { browserSpeech, haltSpeech, readingSpeech } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupToken } from '../lib/dictionary.ts'
 import { morphologyFor } from '../lib/morphology.ts'
 import { useLibrary } from '../state/library.tsx'
+import { AiSettingsPanel } from './AiSettings.tsx'
 import { CardEdit } from './CardEdit.tsx'
 import { GameHookPanel } from './GameHook.tsx'
 import { PhraseText } from './Phrase.tsx'
@@ -83,9 +105,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [deckId, setDeckId] = useState(library.chosenDeckId)
   const [moveDeckId, setMoveDeckId] = useState<string | null>(null)
   const restoredScript = useRef(false)
-  const [explainText, setExplainText] = useState('')
-  const [explainLabel, setExplainLabel] = useState<'本地讲解' | '模型讲解'>('本地讲解')
-  const [remoteKey, setRemoteKey] = useState('')
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiSaved, setAiSaved] = useState<AiSettings | null>(null)
+  const [aiReady, setAiReady] = useState(false)
+  const [aiNote, setAiNote] = useState<string | null>(null)
+  const [aiSections, setAiSections] = useState<AiSections | null>(null)
+  const [aiPlain, setAiPlain] = useState<string | null>(null)
+  const [aiGloss, setAiGloss] = useState<string | null>(null)
+  const [retell, setRetell] = useState(0)
+  const aiCache = useRef(new Map<string, { parsed: ParsedExplanation; at: string }>())
+  const meaningRef = useRef<string | null>(null)
+  const aiLoaded = useRef(false)
   const [editingCard, setEditingCard] = useState(false)
   const [pendingFields, setPendingFields] = useState<CardEdits | null>(null)
   const [dropExample, setDropExample] = useState<number | null>(null)
@@ -226,30 +256,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
     selected && activeTokens && activeToken ? explainLocally(activeTokens, selected.token) : ''
 
   useEffect(() => {
-    if (!selected || !activeToken || !activeLine) return
-    const explainer = createExplainer()
-    if (explainer.source === 'local') return
-    let cancel = false
-    const gloss = lookupToken(activeToken)
-    void explainer
-      .explain({
-        sentence: activeLine.text,
-        surface: activeToken.surface,
-        lemma: activeToken.lemma,
-        reading: gloss?.reading || activeToken.reading,
-        pos: gloss?.pos || posLabel(activeToken.pos, activeToken.posDetail),
-        localText: localExplanation,
-      })
-      .then((result) => {
-        if (cancel || result.source === 'local') return
-        setExplainText(result.text)
-        setExplainLabel(result.label)
-        setRemoteKey(selected ? `${selected.line}:${selected.token}:${activeLine.text}` : '')
-      })
-    return () => {
-      cancel = true
-    }
-  }, [selected, activeToken, activeLine, localExplanation])
+    if (aiLoaded.current) return
+    aiLoaded.current = true
+    const store = browserStore()
+    setAiSaved(loadAiSettings(store))
+    aiCache.current = loadExplainCache(store)
+  }, [])
 
   const activeDeckId = addDeckId(deckId, library.decks)
 
@@ -484,9 +496,88 @@ export function Reader({ go }: { go: (to: string) => void }) {
       ? morphologyFor(activeTokens, selected.token, entry?.lemma === activeToken.lemma ? (entry?.reading ?? '') : '')
       : { lemma: null, lemmaReading: null, conjugation: null, usage: null }
   const selectionKey = selected && activeLine ? `${selected.line}:${selected.token}:${activeLine.text}` : ''
-  const modelNote = explainLabel === '模型讲解' && remoteKey === selectionKey
-  const shownLabel = modelNote ? '模型讲解' : '本地讲解'
-  const shownText = modelNote ? explainText : localExplanation
+  const localMeaning = activeToken ? glossLine(activeToken, entry?.meanings) : ''
+  const shownLabel = aiReady ? 'AI 讲解' : '本地讲解'
+  const cardMeaning = prefillMeaning(localMeaning, aiGloss, meaningRef.current)
+
+  useEffect(() => {
+    meaningRef.current = null
+    setAiGloss(null)
+  }, [selectionKey])
+
+  useEffect(() => {
+    if (!selected || !activeToken || !activeLine) {
+      setAiReady(false)
+      setAiSections(null)
+      setAiPlain(null)
+      setAiNote(null)
+      return
+    }
+    const settings = resolveAiSettings(aiSaved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    })
+    if (!settings) {
+      setAiReady(false)
+      setAiSections(null)
+      setAiPlain(null)
+      setAiNote(null)
+      return
+    }
+    const scriptId = sample?.id ?? savedScript?.id ?? 'draft'
+    const key = explanationCacheKey(scriptId, selected.line, activeToken.surface, settings.model)
+    const cached = readExplainCache(aiCache.current, key)
+    const apply = (parsed: ParsedExplanation) => {
+      setAiPlain(parsed.kind === 'plain' ? parsed.text : null)
+      setAiSections(parsed.kind === 'sections' ? parsed.sections : null)
+      setAiReady(true)
+      setAiNote(null)
+      const gloss = parsed.kind === 'sections' ? parsed.sections.gloss : ''
+      if (gloss && (meaningRef.current === null || meaningRef.current === localMeaning)) setAiGloss(gloss)
+    }
+    if (cached) {
+      apply(cached.parsed)
+      return
+    }
+    let cancel = false
+    const controller = new AbortController()
+    setAiReady(false)
+    setAiSections(null)
+    setAiPlain(null)
+    setAiNote('正在生成语境讲解…')
+    const context = dialogueContext(lines, selected.line)
+    const messages = buildExplainMessages({
+      surface: activeToken.surface,
+      lemma: activeToken.lemma,
+      reading: entry?.reading || activeToken.reading,
+      pos: entry?.pos || posLabel(activeToken.pos, activeToken.posDetail),
+      before: context.before,
+      current: {
+        speaker: activeLine.type === 'speech' ? activeLine.speaker : '',
+        text: activeLine.text,
+      },
+      after: context.after,
+    })
+    void completeChat(settings, messages, { signal: controller.signal }).then((result) => {
+      if (cancel) return
+      if (!result.ok || !result.content) {
+        setAiReady(false)
+        setAiSections(null)
+        setAiPlain(null)
+        setAiNote(aiFailureNote(result.ok ? '没有读到讲解。' : result.message))
+        return
+      }
+      const parsed = parseAiExplanation(result.content)
+      writeExplainCache(aiCache.current, key, parsed, new Date().toISOString())
+      saveExplainCache(browserStore(), aiCache.current)
+      apply(parsed)
+    })
+    return () => {
+      cancel = true
+      controller.abort()
+    }
+  }, [selected, activeToken, activeLine, aiSaved, retell, lines, sample?.id, savedScript?.id, localMeaning, entry])
   const saved = useMemo(() => savedLemmas(library.cards, activeDeckId), [library.cards, activeDeckId])
   const batch = useMemo(
     () =>
@@ -581,6 +672,41 @@ export function Reader({ go }: { go: (to: string) => void }) {
     }
     await save('word', edits)
   }
+
+  function retellWord() {
+    if (!selected || !activeToken) return
+    const settings = resolveAiSettings(aiSaved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    })
+    if (!settings) return
+    const scriptId = sample?.id ?? savedScript?.id ?? 'draft'
+    dropExplainCache(aiCache.current, explanationCacheKey(scriptId, selected.line, activeToken.surface, settings.model))
+    saveExplainCache(browserStore(), aiCache.current)
+    setRetell((value) => value + 1)
+  }
+
+  const aiActive = Boolean(
+    resolveAiSettings(aiSaved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    }),
+  )
+  const aiPanel = aiOpen ? (
+    <AiSettingsPanel
+      initial={aiSaved ?? { baseUrl: '', model: '', apiKey: '' }}
+      onSave={(settings) => {
+        saveAiSettings(browserStore(), settings)
+        setAiSaved(settings)
+      }}
+      onClear={() => {
+        saveAiSettings(browserStore(), null)
+        setAiSaved(null)
+      }}
+    />
+  ) : null
 
   return (
     <div className="reader">
@@ -823,7 +949,23 @@ export function Reader({ go }: { go: (to: string) => void }) {
         <div className="gloss">
           {activeToken && activeLine ? (
             <>
-              <p className="kicker">{shownLabel}</p>
+              <div className="kicker-row">
+                <p className="kicker">{shownLabel}</p>
+                <button
+                  type="button"
+                  className={aiOpen ? 'text-btn is-active' : 'text-btn'}
+                  onClick={() => setAiOpen((value) => !value)}
+                >
+                  AI 接口
+                </button>
+                {aiActive && (aiReady || aiNote?.startsWith('语境')) && (
+                  <button type="button" className="text-btn" onClick={retellWord}>
+                    重讲
+                  </button>
+                )}
+              </div>
+              {aiPanel}
+              {aiNote && <p className="ai-note">{aiNote}</p>}
               <div className="headword">
                 <h2 className="lemma jp" lang="ja">
                   {activeToken.lemma}
@@ -931,22 +1073,48 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   ))}
                 </div>
               )}
-              <p className="explain-body">{shownText}</p>
+              {aiReady && aiSections ? (
+                <div className="ai-sections">
+                  {aiSections.gloss && (
+                    <section>
+                      <h3>语境释义</h3>
+                      <p>{aiSections.gloss}</p>
+                    </section>
+                  )}
+                  {aiSections.sense && (
+                    <section>
+                      <h3>句意与语气</h3>
+                      <p>{aiSections.sense}</p>
+                    </section>
+                  )}
+                  {aiSections.grammar && (
+                    <section>
+                      <h3>语法拆解</h3>
+                      <p>{aiSections.grammar}</p>
+                    </section>
+                  )}
+                </div>
+              ) : (
+                <p className="explain-body">{aiReady && aiPlain ? aiPlain : localExplanation}</p>
+              )}
               {!wordSaved && activeToken && (
                 <CardEdit
-                  key={selectionKey}
+                  key={`${selectionKey}:${aiGloss ?? ''}`}
                   card={prefillNewWord({
                     tokenReading: activeToken.reading,
                     lexiconReading: entry?.reading,
                     dictionaryReading: activeToken.surface !== activeToken.lemma ? entry?.reading : undefined,
-                    lexiconMeanings: entry?.meanings,
+                    lexiconMeanings: cardMeaning ? [cardMeaning] : entry?.meanings,
                     localExplanation,
                   })}
                   submitLabel="加入卡片"
                   hideCancel
                   ink
                   onSave={(edits) => void save('word', edits)}
-                  onChange={setPendingFields}
+                  onChange={(fields) => {
+                    meaningRef.current = fields.meaning
+                    setPendingFields(fields)
+                  }}
                   onCancel={() => undefined}
                   extraLabel={sentenceLabel}
                   onExtra={(edits) => void collectLine(edits)}
@@ -1024,7 +1192,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
             </>
           ) : (
             <>
-              <p className="kicker">旁注</p>
+              <div className="kicker-row">
+                <p className="kicker">旁注</p>
+                <button
+                  type="button"
+                  className={aiOpen ? 'text-btn is-active' : 'text-btn'}
+                  onClick={() => setAiOpen((value) => !value)}
+                >
+                  AI 接口
+                </button>
+              </div>
+              {aiPanel}
               <p className="empty-lead">点一个词。</p>
               <p className="empty-note">读音写在这里。还没选的时候，台词自己站着。</p>
             </>

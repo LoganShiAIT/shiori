@@ -207,6 +207,73 @@ button {
   color: var(--brown);
 }
 
+.kicker-row {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin: 0 0 14px;
+}
+
+.kicker-row .kicker {
+  margin: 0;
+}
+
+.kicker-row .text-btn {
+  padding: 0;
+}
+
+.ai-panel {
+  margin: 0 0 18px;
+}
+
+.ai-panel label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--brown);
+}
+
+.ai-panel .quiet-input {
+  width: 100%;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+
+.ai-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--brown);
+}
+
+.ai-sections section {
+  margin: 14px 0 0;
+}
+
+.ai-sections h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  color: var(--brown);
+}
+
+.ai-sections p {
+  margin: 4px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
 .toc-btn,
 .text-btn {
   display: inline;
