@@ -22,6 +22,7 @@ import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import { READER_SIZE_LABEL, READER_SIZES, loadReaderSize, saveReaderSize, type ReaderSize } from '../lib/readerSize.ts'
+import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from '../lib/occurrences.ts'
 import {
   advanceRead,
   audibleIndexes,
@@ -179,6 +180,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [speaker, setSpeaker] = useState<string | null>(null)
   const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
+  const [hitList, setHitList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
   const [readingLine, setReadingLine] = useState<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [renaming, setRenaming] = useState(false)
@@ -258,6 +260,13 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }
 
   function resume(line: number) {
+    setFind('')
+    setSpeaker(null)
+    setFlash({ line, at: Date.now() })
+  }
+
+  function openOccurrence(line: number) {
+    stopContinuous()
     setFind('')
     setSpeaker(null)
     setFlash({ line, at: Date.now() })
@@ -764,6 +773,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
       ? morphologyFor(activeTokens, selected.token, entry?.lemma === activeToken.lemma ? (entry?.reading ?? '') : '')
       : { lemma: null, lemmaReading: null, conjugation: null, usage: null }
   const selectionKey = selected && activeLine ? `${selected.line}:${selected.token}:${activeLine.text}` : ''
+  const occurrences =
+    activeToken && selected
+      ? otherOccurrences(
+          lines.map((line) => ({ text: line.text, speaker: line.type === 'speech' ? line.speaker : '' })),
+          analyzed,
+          activeToken.lemma,
+          selected.line,
+        )
+      : []
+  const hitsOpen = hitList.key === selectionKey && hitList.open
+  const shownHits = visibleOccurrences(occurrences, hitsOpen)
   const localMeaning = activeToken ? glossLine(activeToken, preferred?.meanings) : ''
   const shownLabel = aiReady ? 'AI 讲解' : '本地讲解'
   const cardMeaning = prefillMeaning(localMeaning, aiGloss, meaningRef.current)
@@ -1753,6 +1773,45 @@ export function Reader({ go }: { go: (to: string) => void }) {
               <p className="quote jp" lang="ja">
                 <PhraseText text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text} />
               </p>
+              {shownHits.length > 0 && (
+                <div className="elsewhere">
+                  <p className="elsewhere-label">{elsewhereLabel(occurrences.length)}</p>
+                  <ul className="elsewhere-list">
+                    {shownHits.map((hit) => (
+                      <li key={hit.line}>
+                        <button type="button" className="elsewhere-hit" onClick={() => openOccurrence(hit.line)}>
+                          {hit.speaker && (
+                            <span className="elsewhere-speaker" lang="ja">
+                              {hit.speaker}
+                            </span>
+                          )}
+                          <span className="jp" lang="ja">
+                            {hit.text}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {occurrences.length > shownHits.length && (
+                    <button
+                      type="button"
+                      className="text-btn elsewhere-more"
+                      onClick={() => setHitList({ key: selectionKey, open: true })}
+                    >
+                      {elsewhereMoreLabel(occurrences.length - shownHits.length)}
+                    </button>
+                  )}
+                  {hitsOpen && occurrences.length > 3 && (
+                    <button
+                      type="button"
+                      className="text-btn elsewhere-more"
+                      onClick={() => setHitList({ key: selectionKey, open: false })}
+                    >
+                      收起
+                    </button>
+                  )}
+                </div>
+              )}
               <p className="gloss-speak">
                 <SpeakButton
                   text={

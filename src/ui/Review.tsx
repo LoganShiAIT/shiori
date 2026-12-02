@@ -55,6 +55,17 @@ import {
   type ReviewFront,
   type SpeechPrefs,
 } from '../lib/reviewPrefs.ts'
+import {
+  NEW_CARD_LIMITS,
+  freshShuffleSeed,
+  loadQueuePrefs,
+  newLimitLabel,
+  queueOrderLabel,
+  saveQueuePrefs,
+  shapeQueue,
+  type QueueOrder,
+  type QueuePrefs,
+} from '../lib/reviewQueue.ts'
 import { analyzeLine, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { applyUserReadings, type UserDictEntry } from '../lib/userDict.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -83,10 +94,6 @@ import type { TokenizerLike } from '../lib/browserTokenizer.ts'
 
 type Scope = 'due' | 'all'
 
-function sortCards(cards: KnowledgeCard[]): KnowledgeCard[] {
-  return [...cards].sort((a, b) => a.fsrs.due.localeCompare(b.fsrs.due) || a.createdAt.localeCompare(b.createdAt))
-}
-
 export function Review({ go }: { go: (to: string) => void }) {
   const library = useLibrary()
   const { tokenizer } = useTokenizer()
@@ -111,6 +118,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [tally, setTally] = useState<SessionTally>(emptyTally)
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [speechPrefs, setSpeechPrefs] = useState<SpeechPrefs>(() => loadSpeechPrefs(browserPrefStore()))
+  const [queuePrefs, setQueuePrefs] = useState<QueuePrefs>(() => loadQueuePrefs(browserPrefStore()))
   const [focusId, setFocusId] = useState<string | null>(null)
   const [deckMenu, setDeckMenu] = useState(false)
   const cardsRef = useRef(library.cards)
@@ -155,9 +163,14 @@ export function Review({ go }: { go: (to: string) => void }) {
       if (limitIds && !limitIds.includes(card.id)) return false
       return !source || cardInSource(card, source, catalog)
     })
-    const dueNow = rows.filter((card) => isSchedulableDue(card, stamp)).length
+    const dueNow = rows.filter((card) => isSchedulableDue(card, stamp))
     setAnchor(stamp.getTime())
-    setSessionTotal(scope === 'due' ? dueNow : rows.length)
+    const limited = shapeQueue(dueNow, {
+      order: queuePrefs.order,
+      seed: queuePrefs.seed,
+      newLimit: limitIds ? 'all' : queuePrefs.newLimit,
+    })
+    setSessionTotal(scope === 'due' ? limited.length : rows.length)
     setSeen(0)
     setIndex(0)
     setRevealed(false)
@@ -179,10 +192,15 @@ export function Review({ go }: { go: (to: string) => void }) {
       setUndoStack([])
       setSittingRef.current(fresh)
     }
-  }, [sessionKey, deckId, scope, filterKey, source, catalog])
+  }, [sessionKey, deckId, scope, filterKey, source, catalog, queuePrefs.order, queuePrefs.newLimit, queuePrefs.seed])
 
   const now = new Date(anchor)
-  const queue = sortCards(scope === 'due' ? pool.filter((card) => isSchedulableDue(card, now)) : pool)
+  const queueSource = scope === 'due' ? pool.filter((card) => isSchedulableDue(card, now)) : pool
+  const queue = shapeQueue(queueSource, {
+    order: queuePrefs.order,
+    seed: queuePrefs.seed,
+    newLimit: scope === 'due' && !limitIds ? queuePrefs.newLimit : 'all',
+  })
   const focused = focusId ? pool.find((card) => card.id === focusId) : undefined
   const current = focused ?? (scope === 'due' ? queue[0] : queue[index])
   const speechContext = useRef<{ cardId: string; mode: StudyMode } | null>(null)
@@ -536,6 +554,43 @@ export function Review({ go }: { go: (to: string) => void }) {
           >
             自动朗读
           </button>
+        </p>
+        <p className="ruby-switch">
+          <span>顺序</span>
+          {(['due', 'shuffle'] as const satisfies readonly QueueOrder[]).map((order, orderIndex) => (
+            <span key={order}>
+              {orderIndex > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={queuePrefs.order === order ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => {
+                  const next = {
+                    ...queuePrefs,
+                    order,
+                    seed: order === 'shuffle' && queuePrefs.order !== 'shuffle' ? freshShuffleSeed() : queuePrefs.seed,
+                  }
+                  setQueuePrefs(saveQueuePrefs(browserPrefStore(), next))
+                }}
+              >
+                {queueOrderLabel(order)}
+              </button>
+            </span>
+          ))}
+        </p>
+        <p className="ruby-switch">
+          <span>新卡</span>
+          {NEW_CARD_LIMITS.map((limit, limitIndex) => (
+            <span key={limit}>
+              {limitIndex > 0 && <span className="scope-dot">·</span>}
+              <button
+                type="button"
+                className={queuePrefs.newLimit === limit ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => setQueuePrefs(saveQueuePrefs(browserPrefStore(), { ...queuePrefs, newLimit: limit }))}
+              >
+                {newLimitLabel(limit)}
+              </button>
+            </span>
+          ))}
         </p>
         {undoReady && (
           <button type="button" className="text-btn" onClick={undoLast}>
