@@ -50,6 +50,7 @@ import {
   type SearchReach,
 } from '../lib/globalSearch.ts'
 import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
+import { journalForExport, loadStudyNotes } from '../lib/studyJournal.ts'
 import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
 import { phraseSlice } from '../lib/phrase.ts'
 import { chapterMarks, chapterTocLabel } from '../lib/chapters.ts'
@@ -994,6 +995,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
         if (!text) return []
         return [{ line: { speaker: line.type === 'speech' ? line.speaker : undefined, text: line.text }, translation: text }]
       }),
+      journal: journalForExport(loadStudyNotes(browserPrefStore()), scriptKey),
     })
     downloadUtf8(studyNoteFilename(title), markdown, 'text/markdown')
   }

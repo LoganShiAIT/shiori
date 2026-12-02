@@ -1,4 +1,5 @@
 import { knownLemma } from './known.ts'
+import { foldJa } from './jaFold.ts'
 
 export type ReadableLine = {
   type: string
@@ -55,11 +56,9 @@ export function manuscriptSpeakers(lines: readonly ReadableLine[]): string[] {
 
 export function lineMatches(line: ReadableLine, query: string, speaker: string | null): boolean {
   if (speaker && (line.type !== 'speech' || (line.speaker?.trim() ?? '') !== speaker)) return false
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = foldJa(query)
   if (!needle) return true
-  const text = line.text.toLocaleLowerCase()
-  const name = (line.speaker ?? '').toLocaleLowerCase()
-  return text.includes(needle) || name.includes(needle)
+  return foldJa(line.text).includes(needle) || foldJa(line.speaker ?? '').includes(needle)
 }
 
 export function filterManuscript(

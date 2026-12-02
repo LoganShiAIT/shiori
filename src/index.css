@@ -850,6 +850,51 @@ html[data-focus='on'] .frame {
   color: var(--ink-faint);
 }
 
+.dictation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px 14px;
+  margin: 16px 0 0;
+}
+
+.dictation-field {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--brown);
+  font-size: 13px;
+  letter-spacing: 0.06em;
+}
+
+.dictation-field .quiet-input {
+  width: 8em;
+  color: var(--ink);
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+
+.dictation .text-btn {
+  padding: 0;
+  color: var(--brown);
+}
+
+.dictation-note {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+}
+
+.dictation-note.is-yes,
+.text-btn.is-faint {
+  color: var(--ink-faint);
+}
+
+.dictation-note.is-yes {
+  color: var(--brown);
+}
+
 .vocab-index {
   margin-top: 4px;
 }

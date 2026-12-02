@@ -4,6 +4,7 @@ import { APKG_EMPTY, APKG_PACKING, apkgDeckName, buildApkgFile, downloadBytes, t
 import { backupReadSummary, exportBackup, parseBackup } from '../lib/backup.ts'
 import { loadToday, todayLine } from '../lib/today.ts'
 import { loadCharacterVoices, mergeCharacterVoices, saveCharacterVoices } from '../lib/characterVoices.ts'
+import { loadStudyNotes, mergeStudyNotes, saveStudyNotes } from '../lib/studyJournal.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref } from '../lib/deckActions.ts'
 import {
@@ -122,6 +123,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         lastSentences: loadLastSentences(browserPrefStore()),
         today: loadToday(browserPrefStore()),
         characterVoices: loadCharacterVoices(browserPrefStore()),
+        studyNotes: loadStudyNotes(browserPrefStore()),
       },
       new Date(),
     )
@@ -148,6 +150,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         browserPrefStore(),
         mergeCharacterVoices(loadCharacterVoices(browserPrefStore()), parsed.backup.characterVoices),
       )
+      saveStudyNotes(browserPrefStore(), mergeStudyNotes(loadStudyNotes(browserPrefStore()), parsed.backup.studyNotes))
       setNotice(backupReadSummary(parsed.backup))
     } catch {
       setNotice('没有读到备份。')

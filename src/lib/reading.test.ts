@@ -35,6 +35,7 @@ describe('manuscript search', () => {
     expect(filterManuscript(lines, '小春', null)).toEqual([1, 4])
     expect(filterManuscript(lines, 'kei', null)).toEqual([3])
     expect(filterManuscript(lines, 'RAIN', null)).toEqual([3])
+    expect(filterManuscript(lines, 'マダ', null)).toEqual([1])
     expect(filterManuscript(lines, '   ', null)).toEqual([0, 1, 2, 3, 4])
   })
 

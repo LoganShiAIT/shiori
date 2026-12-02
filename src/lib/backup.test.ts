@@ -100,6 +100,7 @@ describe('backup', () => {
         lastSentences: { 'paste-1': 0 },
         today: { day: '2026-12-02', reviews: 1, added: 0 },
         characterVoices: {},
+        studyNotes: {},
       },
     )
     const kept = merged.cards.find((item) => item.lemma === '手紙')
@@ -126,6 +127,7 @@ describe('backup', () => {
         lastSentences: {},
         today: { day: '2026-12-02', reviews: 0, added: 0 },
         characterVoices: {},
+        studyNotes: {},
       },
     )
     expect(restored.prefs.chosenDeckId).toBe('trip')
@@ -254,6 +256,7 @@ describe('backup', () => {
     expect(legacy.backup.today.reviews).toBe(0)
     expect(legacy.backup.today.added).toBe(0)
     expect(legacy.backup.characterVoices).toEqual({})
+    expect(legacy.backup.studyNotes).toEqual({})
     expect(legacy.backup.userDictionary).toEqual([])
     expect(backupReadSummary(legacy.backup)).toBe('已读入备份。')
   })

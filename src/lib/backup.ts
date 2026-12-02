@@ -8,6 +8,7 @@ import { mergeMarks, normalizeMarks, type MarkBook } from './reading.ts'
 import { mergeLastSentences, mergePins, normalizeLastSentences, normalizePins } from './manuscriptPlace.ts'
 import { inferToday, mergeToday, normalizeToday, type TodayLog } from './today.ts'
 import { mergeCharacterVoices, normalizeCharacterVoices, type CharacterVoices } from './characterVoices.ts'
+import { mergeStudyNotes, normalizeStudyNotes, type StudyNotes } from './studyJournal.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -23,6 +24,7 @@ export type ShioriBackup = {
   lastSentences: Record<string, number>
   today: TodayLog
   characterVoices: CharacterVoices
+  studyNotes: StudyNotes
 }
 
 export type LibrarySnapshot = {
@@ -37,6 +39,7 @@ export type LibrarySnapshot = {
   lastSentences?: Record<string, number>
   today?: TodayLog
   characterVoices?: CharacterVoices
+  studyNotes?: StudyNotes
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -54,6 +57,7 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     lastSentences: normalizeLastSentences(snapshot.lastSentences),
     today: snapshot.today ? normalizeToday(snapshot.today, now) : inferToday(snapshot.cards, now),
     characterVoices: normalizeCharacterVoices(snapshot.characterVoices),
+    studyNotes: normalizeStudyNotes(snapshot.studyNotes),
   }
 }
 
@@ -87,6 +91,7 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       lastSentences: normalizeLastSentences(record.lastSentences),
       today: record.today ? normalizeToday(record.today, new Date()) : inferToday(record.cards, new Date()),
       characterVoices: normalizeCharacterVoices(record.characterVoices),
+      studyNotes: normalizeStudyNotes(record.studyNotes),
     },
   }
 }
@@ -184,5 +189,6 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     lastSentences: mergeLastSentences(current.lastSentences, incoming.lastSentences),
     today: mergeToday(current.today, incoming.today, new Date()),
     characterVoices: mergeCharacterVoices(current.characterVoices, incoming.characterVoices),
+    studyNotes: mergeStudyNotes(current.studyNotes, incoming.studyNotes),
   }
 }

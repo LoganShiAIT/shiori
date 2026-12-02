@@ -93,6 +93,18 @@ describe('study note markdown', () => {
     })
     expect(note).not.toContain('## 本稿生词')
     expect(note).toContain('2 句 · 已熟 2 / 2 词')
+    const withJournal = studyNoteMarkdown({
+      title: '雨',
+      sentenceCount: 2,
+      known: 2,
+      total: 2,
+      bookmarks: [],
+      words: [],
+      cards: [],
+      journal: '## 本轮难词\n\n- 空（そら）',
+    })
+    expect(withJournal).toContain('## 本轮难词')
+    expect(withJournal).toContain('- 空（そら）')
   })
 
   it('keeps cards from this manuscript in the open deck, including one that only shares an example', () => {

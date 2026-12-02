@@ -43,6 +43,16 @@ import {
 } from '../lib/study.ts'
 import { dropHardCard, hardRecapCopy, hardWordRows, noteHardCard } from '../lib/hardRecap.ts'
 import { todayLine } from '../lib/today.ts'
+import { answerMatches } from '../lib/jaFold.ts'
+import {
+  WRITE_NOTE_LABEL,
+  WROTE_NOTE_LABEL,
+  appendStudyNote,
+  hardNoteBlock,
+  loadStudyNotes,
+  noteTarget,
+  saveStudyNotes,
+} from '../lib/studyJournal.ts'
 import { loadCharacterVoices, voiceForReview } from '../lib/characterVoices.ts'
 import { placeSnoozed, snoozeHint, snoozeIsLast } from '../lib/reviewQueue.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
@@ -117,6 +127,14 @@ export function Review({ go }: { go: (to: string) => void }) {
   })
   const [recapIds, setRecapIds] = useState<string[] | null>(null)
   const [hardIds, setHardIds] = useState<string[]>([])
+  const [noted, setNoted] = useState(false)
+  const notedTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (notedTimer.current != null) window.clearTimeout(notedTimer.current)
+    },
+    [],
+  )
   const [snoozed, setSnoozed] = useState<string[]>([])
   const [parked, setParked] = useState<string[]>([])
   const [revealed, setRevealed] = useState(false)
@@ -511,6 +529,23 @@ export function Review({ go }: { go: (to: string) => void }) {
   const endActions = sessionEndActions(undoReady)
   const hardWords = hardWordRows(hardIds, library.cards)
 
+  function writeHardNotes() {
+    const recap = sessionRecapLine(tally)
+    let notes = loadStudyNotes(browserPrefStore())
+    const groups = new Map<string, typeof hardWords>()
+    for (const word of hardWords) {
+      const id = noteTarget(word)
+      groups.set(id, [...(groups.get(id) ?? []), word])
+    }
+    for (const [id, words] of groups) {
+      notes = appendStudyNote(notes, id, hardNoteBlock(recap, words, id === 'other'))
+    }
+    saveStudyNotes(browserPrefStore(), notes)
+    setNoted(true)
+    if (notedTimer.current != null) window.clearTimeout(notedTimer.current)
+    notedTimer.current = window.setTimeout(() => setNoted(false), 2200)
+  }
+
   return (
     <section className="review">
       <p className="today-line">{todayLine(library.today, new Date())}</p>
@@ -814,6 +849,9 @@ export function Review({ go }: { go: (to: string) => void }) {
               <button type="button" className="text-btn" onClick={replayHard}>
                 {hardRecapCopy(hardIds.length)?.action}
               </button>
+              <button type="button" className={noted ? 'text-btn is-faint' : 'text-btn'} onClick={writeHardNotes}>
+                {noted ? WROTE_NOTE_LABEL : WRITE_NOTE_LABEL}
+              </button>
             </p>
           )}
           <div className="session-actions">
@@ -901,6 +939,45 @@ export function Review({ go }: { go: (to: string) => void }) {
         </div>
       )}
     </section>
+  )
+}
+
+function DictationRow({ card }: { card: KnowledgeCard }) {
+  const [draft, setDraft] = useState('')
+  const [verdict, setVerdict] = useState<'' | '答对' | '再看一看'>('')
+  useEffect(() => {
+    setDraft('')
+    setVerdict('')
+  }, [card.id])
+  function check() {
+    setVerdict(answerMatches(draft, [card.lemma, card.surface ?? '', card.reading]) ? '答对' : '再看一看')
+  }
+  return (
+    <form
+      className="dictation"
+      onSubmit={(event) => {
+        event.preventDefault()
+        check()
+      }}
+    >
+      <label className="dictation-field">
+        <span>默写</span>
+        <input
+          className="quiet-input jp"
+          lang="ja"
+          aria-label="默写"
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value)
+            setVerdict('')
+          }}
+        />
+      </label>
+      <button type="submit" className="text-btn">
+        对一下
+      </button>
+      {verdict && <span className={verdict === '答对' ? 'dictation-note is-yes' : 'dictation-note'}>{verdict}</span>}
+    </form>
   )
 }
 
@@ -1082,6 +1159,7 @@ function CardFace({
         <button type="button" className="text-btn listen-again" onClick={() => onReplay?.()}>
           {LISTEN_AGAIN}
         </button>
+        <DictationRow card={card} />
         <div className="card-actions">
           {onSnooze && (
             <button type="button" className="text-btn card-source" onClick={onSnooze}>
@@ -1117,6 +1195,7 @@ function CardFace({
             <SpeakButton text={tokens.length > 0 ? sentenceReading(tokens) : sentence} label="读这句" />
           </div>
         )}
+        {!revealed && <DictationRow card={card} />}
         <div className="card-actions">
           {onReturn && returnHref && (
             <button type="button" className="text-btn card-source" onClick={onReturn}>
@@ -1157,6 +1236,7 @@ function CardFace({
           {card.reading}
         </p>
       )}
+      {!revealed && (mode === 'gloss' || mode === 'context') && <DictationRow card={card} />}
       {surfaceLabel && <p className="card-surface">{surfaceLabel}</p>}
       {revealed && editing && onSaveEdits ? (
         <CardEdit

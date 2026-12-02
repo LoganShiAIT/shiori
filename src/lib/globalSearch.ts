@@ -1,4 +1,4 @@
-import { toHiraganaReading } from './furigana.ts'
+import { foldJa } from './jaFold.ts'
 
 export const GLOBAL_SEARCH_PREVIEW = 20
 
@@ -33,14 +33,6 @@ export type GlobalHit = {
   end: number
 }
 
-function fold(value: string): string {
-  return value.normalize('NFC').trim().toLocaleLowerCase()
-}
-
-function kana(value: string): string {
-  return toHiraganaReading(fold(value)).replace(/\s+/g, '')
-}
-
 function codePoints(value: string): string[] {
   return [...value]
 }
@@ -49,8 +41,8 @@ function codePoints(value: string): string[] {
 export function searchDigest(text: string, query: string, limit = 48): { text: string; start: number; end: number } {
   const clean = text.normalize('NFC').trim()
   const chars = codePoints(clean)
-  const needle = fold(query)
-  const hay = fold(clean)
+  const needle = foldJa(query)
+  const hay = foldJa(clean)
   const at = needle ? hay.indexOf(needle) : -1
   if (at < 0 || chars.length <= limit) {
     const shown = chars.length > limit ? `${chars.slice(0, limit).join('')}…` : clean
@@ -73,20 +65,15 @@ export function searchDigest(text: string, query: string, limit = 48): { text: s
 }
 
 export function searchAllManuscripts(lines: readonly SearchLine[], query: string): GlobalHit[] {
-  const needle = fold(query)
+  const needle = foldJa(query)
   if (!needle) return []
-  const needleKana = kana(query)
   const hits: GlobalHit[] = []
   for (const line of lines) {
-    const text = fold(line.text)
-    const speaker = fold(line.speaker)
-    const translation = fold(line.translation)
-    const reading = kana(line.reading)
     const matched =
-      text.includes(needle) ||
-      speaker.includes(needle) ||
-      translation.includes(needle) ||
-      (needleKana.length > 0 && reading.includes(needleKana))
+      foldJa(line.text).includes(needle) ||
+      foldJa(line.speaker).includes(needle) ||
+      foldJa(line.translation).includes(needle) ||
+      foldJa(line.reading).includes(needle)
     if (!matched) continue
     const digest = searchDigest(line.text, query)
     hits.push({

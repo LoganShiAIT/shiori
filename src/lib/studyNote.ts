@@ -99,6 +99,7 @@ export function studyNoteMarkdown(input: {
   words: readonly NoteWord[]
   cards: readonly NoteCard[]
   glosses?: readonly { line: NoteLine; translation: string }[]
+  journal?: string
 }): string {
   const title = flat(input.title) || '原稿'
   const parts = [`# ${title}`, '', `${input.sentenceCount} 句 · ${masteryLabel(input.known, input.total)}`]
@@ -138,5 +139,7 @@ export function studyNoteMarkdown(input: {
       if (card.note) parts.push(`  ${card.note}`)
     })
   }
+  const journal = input.journal?.trim() ?? ''
+  if (journal) parts.push('', journal)
   return `${parts.join('\n')}\n`
 }

@@ -36,6 +36,7 @@ describe('global manuscript search', () => {
     expect(searchAllManuscripts(lines, '   ')).toEqual([])
     expect(searchAllManuscripts(lines, '空').map((hit) => hit.scriptId)).toEqual(['art', 'train'])
     expect(searchAllManuscripts(lines, 'ソラ').map((hit) => hit.scriptId)).toEqual(['art', 'train'])
+    expect(searchAllManuscripts([{ ...lines[0], text: 'まだいるの。' }], 'ﾏﾀﾞ').map((hit) => hit.text)).toEqual(['まだいるの。'])
     expect(searchAllManuscripts(lines, '天空').map((hit) => hit.title)).toEqual(['図工室の窓'])
     expect(searchAllManuscripts(lines, '澪')[0]).toMatchObject({ speaker: '澪', line: 8 })
     expect(searchAllManuscripts(lines, '没有这个词')).toEqual([])
