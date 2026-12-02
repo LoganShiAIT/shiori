@@ -139,9 +139,9 @@ export function cardsInView<T extends { deckId: string; lemma: string; reading: 
 }
 
 /** Filtered review lists the visible ids. An empty filter does not open a session. */
-export function reviewHref(deckId: string, visible: { id: string }[], query: string): string | null {
+export function reviewHref(deckId: string, visible: { id: string }[], query: string, narrowed = Boolean(query.trim())): string | null {
   if (visible.length === 0) return null
-  if (!query.trim()) return `/review?deck=${encodeURIComponent(deckId)}`
+  if (!narrowed) return `/review?deck=${encodeURIComponent(deckId)}`
   return `/review?deck=${encodeURIComponent(deckId)}&cards=${visible.map((card) => card.id).join(',')}`
 }
 

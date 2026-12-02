@@ -3,7 +3,17 @@ import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } fr
 import { APKG_EMPTY, APKG_PACKING, apkgDeckName, buildApkgFile, downloadBytes, type ApkgCard } from '../lib/ankiApkg.ts'
 import { exportBackup, parseBackup } from '../lib/backup.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
-import { cardsInView, deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
+import { deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref } from '../lib/deckActions.ts'
+import {
+  DECK_STATUSES,
+  DECK_STATUS_LABEL,
+  KNOWN_EMPTY,
+  cardsInDeckView,
+  deckSourceNames,
+  knownWordsLabel,
+  listedKnown,
+  type DeckStatus,
+} from '../lib/deckFilter.ts'
 import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTargets, showDeckEmptyLine } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
@@ -28,6 +38,9 @@ export function Decks({ go }: { go: (to: string) => void }) {
     setNow(new Date())
   }, [library.cards])
   const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<DeckStatus>('all')
+  const [source, setSource] = useState<string | null>(null)
+  const [knownOpen, setKnownOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmCardId, setConfirmCardId] = useState<string | null>(null)
   const [confirmMove, setConfirmMove] = useState<{ cardId: string; deckId: string } | null>(null)
@@ -98,8 +111,12 @@ export function Decks({ go }: { go: (to: string) => void }) {
     }
   }
 
+  function viewOf(deckId: string) {
+    return cardsInDeckView(library.cards, deckId, query, status, source, now, (card) => manuscriptTitle(card, library.scripts))
+  }
+
   function exportDeck(deck: Deck) {
-    const rows = cardsInView(library.cards, deck.id, query).map((card) => ({
+    const rows = viewOf(deck.id).map((card) => ({
         lemma: card.lemma,
         reading: card.reading,
         meaning: card.meaning,
@@ -116,13 +133,14 @@ export function Decks({ go }: { go: (to: string) => void }) {
 
   async function exportApkg(deck: Deck) {
     if (packing.current) return
-    const visible = cardsInView(library.cards, deck.id, query)
+    const visible = viewOf(deck.id)
     if (visible.length === 0) {
       setApkgNote({ deckId: deck.id, text: APKG_EMPTY })
       return
     }
     const sources = visible.map((card) => manuscriptTitle(card, library.scripts))
-    const deckName = apkgDeckName(sources, query.trim().length > 0)
+    const narrowed = Boolean(query.trim() || source || status !== 'all')
+    const deckName = apkgDeckName(sources, narrowed)
     const rows: ApkgCard[] = visible.map((card) => ({
       lemma: card.lemma,
       reading: card.reading,
@@ -172,7 +190,11 @@ export function Decks({ go }: { go: (to: string) => void }) {
 
   if (!library.ready) return <p className="loading">正在打开书签</p>
 
-  const miss = searchMissLabel(query, library.cards)
+  const sources = deckSourceNames(library.cards.map((card) => manuscriptTitle(card, library.scripts)))
+  const narrowed = Boolean(query.trim() || source || status !== 'all')
+  const anyVisible = library.decks.some((deck) => viewOf(deck.id).length > 0)
+  const miss = narrowed && library.cards.length > 0 && !anyVisible ? '没有找到。' : null
+  const knownList = listedKnown(library.knownWords, query)
 
   return (
     <section className="deck-page">
@@ -221,15 +243,52 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
         {notice && <p className="note-line">{notice}</p>}
         {library.cards.length > 0 && (
-          <label className="deck-search">
-            <span>查找</span>
-            <input
-              className="quiet-input"
-              value={query}
-              placeholder="词、读音或释义"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+          <>
+            <label className="deck-search">
+              <span>查找</span>
+              <input
+                className="quiet-input"
+                value={query}
+                placeholder="词、读音或释义"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            <div className="deck-filters">
+              <p className="ruby-switch">
+                {DECK_STATUSES.map((item, index) => (
+                  <span key={item}>
+                    {index > 0 && <span className="scope-dot">·</span>}
+                    <button
+                      type="button"
+                      className={status === item ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setStatus(item)}
+                    >
+                      {DECK_STATUS_LABEL[item]}
+                    </button>
+                  </span>
+                ))}
+              </p>
+              {sources.length >= 2 && (
+                <p className="ruby-switch">
+                  <button type="button" className={source ? 'scope-btn' : 'scope-btn is-active'} onClick={() => setSource(null)}>
+                    全部出处
+                  </button>
+                  {sources.map((name) => (
+                    <span key={name}>
+                      <span className="scope-dot">·</span>
+                      <button
+                        type="button"
+                        className={source === name ? 'scope-btn is-active' : 'scope-btn'}
+                        onClick={() => setSource(name)}
+                      >
+                        {name}
+                      </button>
+                    </span>
+                  ))}
+                </p>
+              )}
+            </div>
+          </>
         )}
       </header>
 
@@ -250,9 +309,9 @@ export function Decks({ go }: { go: (to: string) => void }) {
       )}
 
       {library.decks.map((deck) => {
-        const cards = cardsInView(library.cards, deck.id, query)
-        if (query.trim() && cards.length === 0) return null
-        const href = reviewHref(deck.id, cards, query)
+        const cards = viewOf(deck.id)
+        if (narrowed && cards.length === 0) return null
+        const href = reviewHref(deck.id, cards, query, narrowed)
         const due = cards.filter((card) => isSchedulableDue(card, now)).length
         return (
           <section key={deck.id} className="deck-block">
@@ -383,21 +442,29 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     >
                       {card.suspended ? '恢复' : '搁置'}
                     </button>
-                    {moveTargets(deck.id, library.decks).map((item) =>
-                        confirmMove?.cardId === card.id && confirmMove.deckId === item.id ? null : (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="text-btn"
-                            onClick={() => {
-                              setConfirmCardId(null)
-                              setConfirmMove({ cardId: card.id, deckId: item.id })
-                            }}
-                          >
-                            移到「{item.name}」
-                          </button>
-                        ),
-                      )}
+                    {moveTargets(deck.id, library.decks).length > 0 && (
+                      <label className="move-to">
+                        移至
+                        <select
+                          className="quiet-select"
+                          aria-label={`把${card.lemma}移至`}
+                          value=""
+                          onChange={(event) => {
+                            const id = event.target.value
+                            if (!id) return
+                            setConfirmCardId(null)
+                            setConfirmMove({ cardId: card.id, deckId: id })
+                          }}
+                        >
+                          <option value="">选择</option>
+                          {moveTargets(deck.id, library.decks).map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {confirmCardId !== card.id && (
                       <button
                         type="button"
@@ -508,6 +575,27 @@ export function Decks({ go }: { go: (to: string) => void }) {
           <button type="button" className="text-btn" onClick={() => setNaming(true)}>
             新的一叠
           </button>
+        )}
+      </div>
+
+      <div className="known-shelf">
+        <button type="button" className="text-btn" aria-expanded={knownOpen} onClick={() => setKnownOpen((open) => !open)}>
+          {knownWordsLabel(library.knownWords.length)}
+        </button>
+        {knownOpen && knownList.length === 0 && <p className="note-line">{library.knownWords.length === 0 ? KNOWN_EMPTY : '没有找到。'}</p>}
+        {knownOpen && knownList.length > 0 && (
+          <ul className="known-list">
+            {knownList.map((word) => (
+              <li key={word}>
+                <span className="jp" lang="ja">
+                  {word}
+                </span>
+                <button type="button" className="text-btn" onClick={() => library.setKnown(word, false)}>
+                  取消已熟
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 
