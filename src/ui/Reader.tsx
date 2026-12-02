@@ -15,7 +15,7 @@ import {
   type CardEdits,
   type CardExample,
 } from '../lib/cards.ts'
-import { batchLabel, contentSpots, deckWord, dueHint, glossPrimaryLabel, moveSelection, planBatch, READER_HINT, readerKeyAction, savedLemmas } from '../lib/deckActions.ts'
+import { batchLabel, contentSpots, deckWord, dueHint, firstClickableToken, glossPrimaryLabel, moveSelection, planBatch, READER_HINT, readerKeyAction, savedLemmas, stepLine } from '../lib/deckActions.ts'
 import { isMasteredLemma, knownButtonLabel, knownLemma, knownLemmas, knownStatusLine } from '../lib/known.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
@@ -43,6 +43,7 @@ import {
   rememberLine,
   resumeLabel,
   saveMarks,
+  toggleMark,
   usableMark,
 } from '../lib/reading.ts'
 import { headerClearance, selectionScrollY } from '../lib/scroll.ts'
@@ -144,7 +145,7 @@ function lineText(line: ScriptLine): string {
   return line.text
 }
 
-export function Reader({ go }: { go: (to: string) => void }) {
+export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () => void }) {
   const library = useLibrary()
   const { tokenizer, error } = useTokenizer()
   const [source, setSource] = useState<SourceId>(SAMPLES[0]?.id ?? 'paste')
@@ -245,6 +246,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const audible = useMemo(() => audibleIndexes(lines, visibleIndexes), [lines, visibleIndexes])
   const linesRef = useRef(lines)
   linesRef.current = lines
+  const holdScroll = useRef(false)
 
   function pinLine(line: number) {
     if (!scriptKey) return
@@ -406,6 +408,10 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }, [])
 
   useEffect(() => {
+    if (holdScroll.current) {
+      holdScroll.current = false
+      return
+    }
     if (!selected) return
     let cancel = false
     const place = () => {
@@ -967,10 +973,41 @@ export function Reader({ go }: { go: (to: string) => void }) {
     function onKey(event: KeyboardEvent) {
       const tag = (event.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const action = readerKeyAction(event.key, wordSaved)
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const action = readerKeyAction(event.key, wordSaved, event.shiftKey)
       if (action === 'none') return
-      if (action === 'known' && (event.metaKey || event.ctrlKey || event.altKey)) return
       event.preventDefault()
+      if (action === 'line-prev' || action === 'line-next') {
+        const line = stepLine(visibleIndexes, selected?.line ?? null, action === 'line-next' ? 1 : -1)
+        if (line == null) return
+        const token = firstClickableToken(analyzed[line] ?? [])
+        holdScroll.current = true
+        if (token != null) setSelected({ line, token })
+        setFlash({ line, at: Date.now() })
+        return
+      }
+      if (action === 'speak-word' || action === 'speak-line') {
+        if (!activeToken || !activeLine) return
+        const text = action === 'speak-line' ? activeLine.text : readingSpeech(shownReading, activeToken.lemma)
+        try {
+          speakText(browserSpeech(), text)
+        } catch {
+          /* no voice in this browser */
+        }
+        return
+      }
+      if (action === 'bookmark') {
+        if (!scriptKey || selected == null) return
+        const next = toggleMark(marks, scriptKey, selected.line)
+        setMarks(next)
+        saveMarks(browserPrefStore(), next)
+        return
+      }
+      if (action === 'translate') {
+        if (selected == null) return
+        toggleLineTranslation(selected.line)
+        return
+      }
       if (action === 'known') {
         if (activeToken) library.setKnown(activeToken.lemma, !manualKnown)
         return
@@ -1296,7 +1333,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
           acceptPaste(text, crypto.randomUUID(), '截图台词')
         }}
       />
-      <p className="reader-hint">{READER_HINT}</p>
+      <p className="reader-hint">
+        <span>{READER_HINT}</span>
+        <button type="button" className="hint-help" onClick={() => onHelp?.()}>
+          ? 快捷键
+        </button>
+      </p>
 
       <article className="script">
         <header>

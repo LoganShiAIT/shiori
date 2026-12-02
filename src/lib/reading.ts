@@ -96,6 +96,11 @@ export function forgetLine(marks: Record<string, number>, scriptId: string): Rec
   return next
 }
 
+export function toggleMark(marks: Record<string, number>, scriptId: string, line: number): Record<string, number> {
+  if (markedLine(marks, scriptId) === line) return forgetLine(marks, scriptId)
+  return rememberLine(marks, scriptId, line)
+}
+
 export function markedLine(marks: Record<string, number>, scriptId: string | null): number | null {
   if (!scriptId) return null
   const line = marks[scriptId]

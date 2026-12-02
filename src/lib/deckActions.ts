@@ -35,16 +35,48 @@ export function moveSelection(spots: WordSpot[], current: WordSpot | null, direc
   return spots[next]!
 }
 
-export function readerKeyAction(
-  key: string,
-  saved: boolean,
-): 'prev' | 'next' | 'add' | 'known' | 'clear' | 'none' {
+export type ReaderKey =
+  | 'prev'
+  | 'next'
+  | 'add'
+  | 'known'
+  | 'clear'
+  | 'line-prev'
+  | 'line-next'
+  | 'speak-word'
+  | 'speak-line'
+  | 'bookmark'
+  | 'translate'
+  | 'none'
+
+export function readerKeyAction(key: string, saved: boolean, shift = false): ReaderKey {
   if (key === 'K') return 'known'
   if (key === 'ArrowLeft' || key === 'j') return 'prev'
   if (key === 'ArrowRight' || key === 'k') return 'next'
+  if (key === 'ArrowUp') return 'line-prev'
+  if (key === 'ArrowDown') return 'line-next'
+  if (key === 'r' || key === 'R') return shift ? 'speak-line' : 'speak-word'
+  if (key === 'b' || key === 'B') return 'bookmark'
+  if (key === 't' || key === 'T') return 'translate'
   if (key === 'Enter') return saved ? 'none' : 'add'
   if (key === 'Escape') return 'clear'
   return 'none'
+}
+
+/** First token the reader can click. Null when the line is only punctuation. */
+export function firstClickableToken(tokens: readonly { clickable: boolean }[]): number | null {
+  const index = tokens.findIndex((token) => token.clickable)
+  return index < 0 ? null : index
+}
+
+/** Step among the lines still on the page. The ends stay put. */
+export function stepLine(visible: readonly number[], current: number | null, direction: 1 | -1): number | null {
+  if (visible.length === 0) return null
+  const at = current == null ? -1 : visible.indexOf(current)
+  if (at < 0) return direction > 0 ? visible[0]! : visible[visible.length - 1]!
+  const next = at + direction
+  if (next < 0 || next >= visible.length) return visible[at]!
+  return visible[next]!
 }
 
 export function savedLemmas(cards: KnowledgeCard[], deckId: string): Set<string> {
