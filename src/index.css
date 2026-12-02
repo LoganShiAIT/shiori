@@ -345,6 +345,32 @@ button {
   font-size: 16px;
 }
 
+.ocr-panel {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+
+.ocr-preview {
+  display: block;
+  max-width: 240px;
+  max-height: 140px;
+  object-fit: contain;
+  background: var(--cream);
+  border: 1px solid var(--line);
+}
+
+.ocr-lines {
+  margin: 0;
+  max-width: 36em;
+  font-size: 17px;
+  line-height: 1.8;
+  white-space: pre-wrap;
+}
+
 .toc-tools {
   display: flex;
   flex: 0 0 auto;

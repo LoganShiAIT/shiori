@@ -30,6 +30,7 @@ import {
   titleFromFilename,
   ingestLiveText,
 } from '../lib/gameImport.ts'
+import { parseScript } from '../lib/parseScript.ts'
 import {
   PASTE_TITLE,
   pasteFailureMessage,
@@ -76,6 +77,7 @@ import { lookupToken } from '../lib/dictionary.ts'
 import { morphologyFor } from '../lib/morphology.ts'
 import { useLibrary } from '../state/library.tsx'
 import { AiSettingsPanel } from './AiSettings.tsx'
+import { ScreenshotImport } from './ScreenshotImport.tsx'
 import { CardEdit } from './CardEdit.tsx'
 import { GameHookPanel } from './GameHook.tsx'
 import { PhraseText } from './Phrase.tsx'
@@ -106,6 +108,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [moveDeckId, setMoveDeckId] = useState<string | null>(null)
   const restoredScript = useRef(false)
   const [aiOpen, setAiOpen] = useState(false)
+  const [shotOpen, setShotOpen] = useState(false)
   const [aiSaved, setAiSaved] = useState<AiSettings | null>(null)
   const [aiReady, setAiReady] = useState(false)
   const [aiNote, setAiNote] = useState<string | null>(null)
@@ -799,6 +802,14 @@ export function Reader({ go }: { go: (to: string) => void }) {
           >
             接台词
           </button>
+          <button
+            type="button"
+            className={shotOpen ? 'text-btn is-active' : 'text-btn'}
+            aria-pressed={shotOpen}
+            onClick={() => setShotOpen((value) => !value)}
+          >
+            截图读入
+          </button>
           {pasteNote && <span className="batch-note">{pasteNote}</span>}
         </div>
       </div>
@@ -809,6 +820,43 @@ export function Reader({ go }: { go: (to: string) => void }) {
         onSanitize={onSanitize}
         onRestart={restartLive}
         onOpen={onOpenHook}
+      />
+      <ScreenshotImport
+        open={shotOpen}
+        canAppend={Boolean(savedScript)}
+        saved={aiSaved}
+        env={{
+          apiKey: import.meta.env.VITE_LLM_API_KEY,
+          baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+          model: import.meta.env.VITE_LLM_MODEL,
+        }}
+        onOpenAi={() => setAiOpen(true)}
+        onCommit={(text, mode) => {
+          if (mode === 'append' && savedScript) {
+            const parsed = parseScript(text)
+            if (parsed.length === 0) {
+              setNotice('画面里没有读到日文台词。')
+              return
+            }
+            const base = liveScriptRef.current?.id === savedScript.id ? liveScriptRef.current : savedScript
+            const next = appendLiveScript(base, parsed, base.id, new Date(), base.title)
+            if (!next) return
+            if (liveScriptRef.current?.id === next.id) {
+              liveScriptRef.current = next
+              const last = next.lines[next.lines.length - 1]
+              feedRef.current = { lastSnapshot: null, lastKey: last ? liveLineKey(last) : null }
+            }
+            void library.saveScript(next)
+            setEditing(false)
+            setSelected(null)
+            setNotice(null)
+            setPasteNote('已读入')
+            setSource(next.id)
+            library.setLastScriptId(next.id)
+            return
+          }
+          acceptPaste(text, crypto.randomUUID(), '截图台词')
+        }}
       />
       <p className="reader-hint">{READER_HINT}</p>
 
