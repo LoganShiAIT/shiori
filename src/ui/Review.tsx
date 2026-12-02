@@ -40,6 +40,7 @@ import {
 import { dropHardCard, hardRecapCopy, noteHardCard } from '../lib/hardRecap.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
+import { DEFAULT_VOICE_LABEL, listJapaneseVoices, loadVoiceURI, saveVoiceURI, type VoiceOption } from '../lib/voice.ts'
 import {
   REVIEW_HINT,
   autoSpeechText,
@@ -118,6 +119,8 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [tally, setTally] = useState<SessionTally>(emptyTally)
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([])
   const [speechPrefs, setSpeechPrefs] = useState<SpeechPrefs>(() => loadSpeechPrefs(browserPrefStore()))
+  const [voiceURI, setVoiceURI] = useState(() => loadVoiceURI(browserPrefStore()))
+  const [voices, setVoices] = useState<VoiceOption[]>(() => listJapaneseVoices())
   const [queuePrefs, setQueuePrefs] = useState<QueuePrefs>(() => loadQueuePrefs(browserPrefStore()))
   const [focusId, setFocusId] = useState<string | null>(null)
   const [deckMenu, setDeckMenu] = useState(false)
@@ -234,6 +237,18 @@ export function Review({ go }: { go: (to: string) => void }) {
   }, [current, revealed, speechPrefs.auto, speechPrefs.front])
 
   useEffect(() => () => haltSpeech(browserSpeech()), [])
+
+  useEffect(() => {
+    const refresh = () => setVoices(listJapaneseVoices())
+    refresh()
+    const synth = window.speechSynthesis
+    synth?.addEventListener?.('voiceschanged', refresh)
+    const later = window.setTimeout(refresh, 300)
+    return () => {
+      synth?.removeEventListener?.('voiceschanged', refresh)
+      window.clearTimeout(later)
+    }
+  }, [])
 
   useEffect(() => {
     if (library.ready) setStudyMode(library.studyMode)
@@ -545,6 +560,30 @@ export function Review({ go }: { go: (to: string) => void }) {
               </button>
             </span>
           ))}
+        </p>
+        <p className="ruby-switch voice-pick">
+          <span>音色</span>
+          <select
+            className="quiet-select"
+            aria-label="音色"
+            value={voices.some((voice) => voice.voiceURI === voiceURI) ? voiceURI : ''}
+            onChange={(event) => {
+              const next = saveVoiceURI(browserPrefStore(), event.target.value)
+              setVoiceURI(next)
+              try {
+                speakText(browserSpeech(), 'しおり')
+              } catch {
+                /* this browser has no voice */
+              }
+            }}
+          >
+            <option value="">{DEFAULT_VOICE_LABEL}</option>
+            {voices.map((voice) => (
+              <option key={voice.voiceURI} value={voice.voiceURI}>
+                {voice.name}
+              </option>
+            ))}
+          </select>
         </p>
         <p className="ruby-switch">
           <button

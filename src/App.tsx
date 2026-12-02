@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { browserPrefStore } from './lib/reviewPrefs.ts'
+import { applyTheme, loadTheme, saveTheme, themeLabel, type PaperTheme } from './lib/theme.ts'
 import { useLibrary } from './state/library.tsx'
 import { Decks } from './ui/Decks.tsx'
 import { Reader } from './ui/Reader.tsx'
@@ -24,6 +26,11 @@ export default function App() {
   const { path, go } = useRoute()
   const library = useLibrary()
   const screen = path === '/review' ? 'review' : path === '/decks' ? 'decks' : 'read'
+  const [theme, setTheme] = useState<PaperTheme>(() => loadTheme(browserPrefStore()))
+
+  useEffect(() => {
+    applyTheme(theme, document.documentElement)
+  }, [theme])
 
   useEffect(() => {
     const titles = { read: '阅读 · 栞', review: '复习 · 栞', decks: '牌组 · 栞' } as const
@@ -53,6 +60,16 @@ export default function App() {
           </button>
           <button type="button" className={screen === 'decks' ? 'nav is-active' : 'nav'} onClick={() => go('/decks')}>
             牌组
+          </button>
+          <button
+            type="button"
+            className="nav nav-theme"
+            onClick={() => {
+              const next: PaperTheme = theme === 'night' ? 'day' : 'night'
+              setTheme(saveTheme(browserPrefStore(), next))
+            }}
+          >
+            {themeLabel(theme)}
           </button>
         </nav>
       </header>

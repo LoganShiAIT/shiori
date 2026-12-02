@@ -1,4 +1,5 @@
-import { currentSpeechRate } from './reviewPrefs.ts'
+import { browserPrefStore, currentSpeechRate } from './reviewPrefs.ts'
+import { loadVoiceURI, resolveVoice } from './voice.ts'
 
 export const SPEECH_LANG = 'ja-JP'
 
@@ -93,13 +94,15 @@ export function reviewSpeechChange(
 }
 
 export function writeUtterance(
-  target: { text: string; lang: string; rate: number },
+  target: { text: string; lang: string; rate: number; voice?: { voiceURI: string } | null },
   utterance: SpeechUtterance,
   rate: number,
+  voice: { voiceURI: string } | null = null,
 ): void {
   target.text = utterance.text
   target.lang = utterance.lang
   target.rate = rate
+  if (voice) target.voice = voice
 }
 
 export function speakText(sink: SpeechSink | null | undefined, text: string, hooks?: SpeechHooks): boolean {
@@ -165,7 +168,13 @@ export function browserSpeech(): SpeechSink | null {
     speak: (utterance, hooks) => {
       try {
         const next = new SpeechSynthesisUtterance(utterance.text)
-        writeUtterance(next, utterance, currentSpeechRate())
+        let voice = null
+        try {
+          voice = resolveVoice(synth.getVoices?.() ?? [], loadVoiceURI(browserPrefStore()))
+        } catch {
+          voice = null
+        }
+        writeUtterance(next, utterance, currentSpeechRate(), voice)
         next.onend = () => hooks?.onend?.()
         synth.speak(next)
       } catch {
