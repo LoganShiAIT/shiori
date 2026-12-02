@@ -159,6 +159,33 @@ main:focus-visible {
   padding: 0 var(--s-7) 96px;
 }
 
+/* The review sheet fills the viewport. A tall card scrolls inside itself. */
+html:has(.review),
+body:has(.review) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.frame:has(.review) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-height: 100vh;
+  padding-bottom: 12px;
+  overflow: hidden;
+}
+
+.frame:has(.review) .topbar {
+  flex: 0 0 auto;
+}
+
+.frame:has(.review) main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .topbar {
   position: sticky;
   top: 0;
@@ -1452,6 +1479,10 @@ html[data-focus='on'] .frame {
   line-height: 2.05;
 }
 
+.review-card .card-sentence {
+  margin-top: 12px;
+}
+
 .elsewhere {
   margin: 16px 0 0;
 }
@@ -1823,19 +1854,70 @@ html[data-focus='on'] .frame {
   background: var(--ink);
 }
 
+.review {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.review-head,
+.review-tools,
+.today-line,
+.grades,
+.hint {
+  flex: 0 0 auto;
+}
+
+.review > .empty-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 3vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stroke) transparent;
+}
+
 .review-stage {
-  padding-top: 7vh;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 8px;
+  overflow: hidden;
 }
 
 .review-card {
   width: min(600px, 100%);
-  min-height: 420px;
+  flex: 1 1 auto;
+  min-height: 0;
   margin: 0 auto;
-  padding: 64px 52px 56px;
+  padding: 12px 48px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--card);
   text-align: center;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stroke) transparent;
+}
+
+.review-card::-webkit-scrollbar,
+.review > .empty-stage::-webkit-scrollbar {
+  width: 6px;
+}
+
+.review-card::-webkit-scrollbar-track,
+.review > .empty-stage::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.review-card::-webkit-scrollbar-thumb,
+.review > .empty-stage::-webkit-scrollbar-thumb {
+  background: var(--stroke);
+  border-radius: 3px;
 }
 
 .card-lemma {
@@ -1860,7 +1942,7 @@ html[data-focus='on'] .frame {
 }
 
 .card-meta {
-  margin: 28px 0 0;
+  margin: 14px 0 0;
   font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--brown);
@@ -1879,7 +1961,7 @@ html[data-focus='on'] .frame {
   display: flex;
   justify-content: center;
   gap: 14px;
-  margin-top: 36px;
+  margin-top: 8px;
 }
 
 .grade-slot {
@@ -1912,7 +1994,7 @@ html[data-focus='on'] .frame {
 
 .hint {
   max-width: 36em;
-  margin: 28px auto 0;
+  margin: 8px auto 0;
   text-align: center;
   font-family: var(--sans);
   font-size: 12px;
@@ -2191,7 +2273,7 @@ span.recap-word {
   justify-content: center;
   align-items: baseline;
   gap: 8px 22px;
-  margin-top: 28px;
+  margin-top: 16px;
 }
 
 .card-actions .text-btn,
