@@ -22,6 +22,14 @@ import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import {
+  advanceRead,
+  audibleIndexes,
+  readButtonLabel,
+  readOrder,
+  readProgress,
+  readStart,
+} from '../lib/continuousRead.ts'
+import {
   filterActive,
   filterCountLabel,
   filterManuscript,
@@ -87,7 +95,7 @@ import {
   type ParsedExplanation,
 } from '../lib/aiExplain.ts'
 import { browserClipboard } from '../lib/ports.ts'
-import { browserSpeech, haltSpeech, readingSpeech } from '../lib/speech.ts'
+import { browserSpeech, haltSpeech, readingSpeech, speakText } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { lookupToken } from '../lib/dictionary.ts'
 import { morphologyFor } from '../lib/morphology.ts'
@@ -143,6 +151,10 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [speaker, setSpeaker] = useState<string | null>(null)
   const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
+  const [readingLine, setReadingLine] = useState<number | null>(null)
+  const readSession = useRef(0)
+  const readQueue = useRef<number[]>([])
+  const readOffset = useRef(-1)
   const [hookOpen, setHookOpen] = useState(false)
   const [liveSessionId, setLiveSessionId] = useState<string | null>(null)
   const places = useRef(new Map<string, ReaderPlace>())
@@ -185,6 +197,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const finding = filterActive(find, speaker)
   const findMiss = filterMissLabel(visibleIndexes.length, finding)
   const bookmarked = usableMark(markedLine(marks, scriptKey), lines.length)
+  const audible = useMemo(() => audibleIndexes(lines, visibleIndexes), [lines, visibleIndexes])
+  const linesRef = useRef(lines)
+  linesRef.current = lines
 
   function pinLine(line: number) {
     if (!scriptKey) return
@@ -212,7 +227,81 @@ export function Reader({ go }: { go: (to: string) => void }) {
     saveMarks(browserPrefStore(), next)
   }
 
-  useEffect(() => () => haltSpeech(browserSpeech()), [])
+  function stopContinuous() {
+    readSession.current += 1
+    readQueue.current = []
+    readOffset.current = -1
+    setReadingLine(null)
+    try {
+      haltSpeech(browserSpeech())
+    } catch {
+      /* no voice in this browser */
+    }
+  }
+
+  function playContinuous(offset: number, session: number) {
+    if (readSession.current !== session) return
+    const index = readQueue.current[offset]
+    if (index == null) {
+      setReadingLine(null)
+      return
+    }
+    readOffset.current = offset
+    setReadingLine(index)
+    const node = document.querySelector<HTMLElement>(`[data-line="${index}"]`)
+    node?.scrollIntoView({ behavior: scrollBehavior(prefersReducedMotion()), block: 'nearest' })
+    let spoke = false
+    try {
+      spoke = speakText(browserSpeech(), linesRef.current[index]?.text ?? '', {
+        onend: () => {
+          if (readSession.current !== session || readOffset.current !== offset) return
+          const following = advanceRead(readQueue.current, index)
+          if (following == null) {
+            setReadingLine(null)
+            return
+          }
+          playContinuous(offset + 1, session)
+        },
+      })
+    } catch {
+      spoke = false
+    }
+    if (!spoke) {
+      readSession.current += 1
+      setReadingLine(null)
+    }
+  }
+
+  function startContinuous() {
+    const start = readStart(audible, selected?.line ?? null, bookmarked)
+    if (start == null) return
+    const session = readSession.current + 1
+    readSession.current = session
+    readQueue.current = readOrder(audible, start)
+    playContinuous(0, session)
+  }
+
+  useEffect(() => {
+    readSession.current += 1
+    setReadingLine(null)
+    try {
+      haltSpeech(browserSpeech())
+    } catch {
+      /* no voice in this browser */
+    }
+  }, [scriptKey, find, speaker, showEditor])
+
+  useEffect(
+    () => () => {
+      readSession.current += 1
+      try {
+        haltSpeech(browserSpeech())
+      } catch {
+        /* no voice in this browser */
+      }
+    },
+    [],
+  )
 
   useEffect(() => {
     if (!flash || !visibleSet.has(flash.line)) return
@@ -248,10 +337,13 @@ export function Reader({ go }: { go: (to: string) => void }) {
       const head = gloss?.querySelector('.headword') ?? gloss?.querySelector('.lemma') ?? gloss
       if (window.matchMedia('(max-width: 900px)').matches) {
         const narrow = document.querySelector(`[data-line="${selected.line}"]`)
+        const drawer = document.querySelector('.gloss-wrap')
         if (!narrow) return
         const rect = narrow.getBoundingClientRect()
-        const limit = window.innerHeight * 0.46
-        if (rect.bottom > limit) window.scrollBy({ top: rect.bottom - limit, behavior: 'auto' })
+        const drawerTop = drawer ? drawer.getBoundingClientRect().top : window.innerHeight
+        const limit = Math.min(drawerTop, window.innerHeight)
+        if (rect.top < 8) return
+        if (rect.bottom > limit - 12) window.scrollBy({ top: rect.bottom - limit + 16, behavior: 'auto' })
         return
       }
       if (!line || !gloss || !header || !head) return
@@ -980,14 +1072,26 @@ export function Reader({ go }: { go: (to: string) => void }) {
             />
           )}
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
-          {bookmarked != null && (
+          {(bookmarked != null || (!showEditor && audible.length > 0)) && (
             <p className="resume-row">
-              <button type="button" className="text-btn" onClick={() => resume(bookmarked)}>
-                {resumeLabel(bookmarked)}
-              </button>
-              <button type="button" className="text-btn" onClick={clearBookmark}>
-                清除书签
-              </button>
+              {bookmarked != null && (
+                <>
+                  <button type="button" className="text-btn" onClick={() => resume(bookmarked)}>
+                    {resumeLabel(bookmarked)}
+                  </button>
+                  <button type="button" className="text-btn" onClick={clearBookmark}>
+                    清除书签
+                  </button>
+                </>
+              )}
+              {!showEditor && audible.length > 0 && (
+                <>
+                  <button type="button" className="text-btn" onClick={() => (readingLine == null ? startContinuous() : stopContinuous())}>
+                    {readButtonLabel(readingLine != null)}
+                  </button>
+                  {readingLine != null && <span className="read-progress">{readProgress(audible, readingLine)}</span>}
+                </>
+              )}
             </p>
           )}
         </header>
@@ -1109,6 +1213,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
             if (!visibleSet.has(index)) return null
             const tokens = analyzed[index] ?? []
             const picked = selected?.line === index
+            const lineClass = (base: string) => [base, picked ? 'is-picked' : '', readingLine === index ? 'is-reading' : ''].filter(Boolean).join(' ')
             const mark = scriptKey ? (
               <button type="button" className="text-btn line-mark" onClick={() => pinLine(index)}>
                 书签
@@ -1116,7 +1221,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
             ) : null
             if (line.type === 'direction') {
               return (
-                <p key={index} className={picked ? 'direction jp is-picked' : 'direction jp'} lang="ja" data-line={index}>
+                <p key={index} className={lineClass('direction jp')} lang="ja" data-line={index}>
                   <RubyLine
                     tokens={tokens}
                     saved={saved}
@@ -1131,7 +1236,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
             }
             if (line.type === 'speech') {
               return (
-                <div key={index} className={picked ? 'utterance is-picked' : 'utterance'} data-line={index}>
+                <div key={index} className={lineClass('utterance')} data-line={index}>
                   <div className="speaker-row">
                     <div className="speaker kana" lang="ja">
                       {line.speaker}
@@ -1152,7 +1257,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
               )
             }
             return (
-              <p key={index} className={picked ? 'speech jp is-picked' : 'speech jp'} lang="ja" data-line={index}>
+              <p key={index} className={lineClass('speech jp')} lang="ja" data-line={index}>
                 <RubyLine
                   tokens={tokens}
                   saved={saved}

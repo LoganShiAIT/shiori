@@ -593,6 +593,18 @@ button {
   animation: line-resume 1.6s ease;
 }
 
+.direction.is-reading,
+.utterance.is-reading,
+.speech.is-reading {
+  background: var(--warm);
+}
+
+.read-progress {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  color: var(--brown);
+}
+
 .direction {
   margin: 0 0 28px;
   font-size: 15px;
@@ -1576,6 +1588,15 @@ button {
 }
 
 @media (max-width: 900px) {
+  .topbar {
+    position: static;
+  }
+
+  .script-title,
+  [data-line] {
+    scroll-margin-top: 12px;
+  }
+
   .frame {
     padding-left: 16px;
     padding-right: 16px;
