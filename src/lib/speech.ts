@@ -1,4 +1,10 @@
+import { browserPrefStore, currentSpeechRate } from './reviewPrefs.ts'
+import { loadVoiceURI, resolveVoice } from './voice.ts'
+
 export const SPEECH_LANG = 'ja-JP'
+
+/** One slow replay. It does not replace the rate saved on this browser. */
+export const SLOW_SPEECH_RATE = 0.8
 
 export type SpeechUtterance = { text: string; lang: typeof SPEECH_LANG }
 
@@ -90,6 +96,18 @@ export function reviewSpeechChange(
   return null
 }
 
+export function writeUtterance(
+  target: { text: string; lang: string; rate: number; voice?: { voiceURI: string } | null },
+  utterance: SpeechUtterance,
+  rate: number,
+  voice: { voiceURI: string } | null = null,
+): void {
+  target.text = utterance.text
+  target.lang = utterance.lang
+  target.rate = rate
+  if (voice) target.voice = voice
+}
+
 export function speakText(sink: SpeechSink | null | undefined, text: string, hooks?: SpeechHooks): boolean {
   const request = speechRequest(text, canSpeak(sink))
   if (!request || !sink) return false
@@ -144,17 +162,31 @@ export function endSpeech(id: string): void {
   setPhase(reduceSpeech(phase, { type: 'end', id }))
 }
 
-export function browserSpeech(): SpeechSink | null {
+/** A preferred URI wins when that Japanese voice is still installed. Otherwise the global voice. */
+export function browserSpeech(preferred?: string, rate?: number): SpeechSink | null {
   if (typeof window === 'undefined') return null
   const synth = window.speechSynthesis
   if (!synth || typeof synth.speak !== 'function' || typeof SpeechSynthesisUtterance === 'undefined') return null
   return {
     cancel: () => synth.cancel(),
     speak: (utterance, hooks) => {
-      const next = new SpeechSynthesisUtterance(utterance.text)
-      next.lang = utterance.lang
-      next.onend = () => hooks?.onend?.()
-      synth.speak(next)
+      try {
+        const next = new SpeechSynthesisUtterance(utterance.text)
+        let voice = null
+        try {
+          const installed = synth.getVoices?.() ?? []
+          const globalURI = loadVoiceURI(browserPrefStore())
+          const wanted = preferred == null ? globalURI : preferred
+          voice = resolveVoice(installed, wanted) ?? (preferred == null ? null : resolveVoice(installed, globalURI))
+        } catch {
+          voice = null
+        }
+        writeUtterance(next, utterance, rate ?? currentSpeechRate(), voice)
+        next.onend = () => hooks?.onend?.()
+        synth.speak(next)
+      } catch {
+        hooks?.onend?.()
+      }
     },
   }
 }

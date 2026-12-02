@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" fill="#FCFCF3"/>
-  <path d="M10 5.5h12v21l-6-3.5-6 3.5v-21z" fill="#F2F0E9" stroke="#0B0B0B" stroke-width="1.25"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" fill="#FCFCF3"/>
+  <text x="32" y="48" text-anchor="middle" font-family="serif" font-size="42" fill="#0B0B0B">栞</text>
 </svg>

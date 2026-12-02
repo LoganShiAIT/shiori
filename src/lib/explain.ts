@@ -1,5 +1,6 @@
-import { lookupLex } from './dictionary.ts'
+import { lookupToken } from './dictionary.ts'
 import { posLabel, type AnalyzedToken } from './tokens.ts'
+import { preferredGloss, type UserDictEntry } from './userDict.ts'
 
 const FORM_CN: Record<string, string> = {
   未然形: '未然形，后面常接否定、可能或使役',
@@ -133,13 +134,14 @@ function grammarLine(token: AnalyzedToken, next: AnalyzedToken[], prev?: Analyze
   return null
 }
 
-export function explainLocally(tokens: AnalyzedToken[], index: number): string {
+export function explainLocally(tokens: AnalyzedToken[], index: number, userEntries?: readonly UserDictEntry[]): string {
   const token = tokens[index]
   if (!token) return '这里没有可讲解的词。'
-  const entry = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+  const entry = lookupToken(token)
+  const preferred = preferredGloss(token, entry, userEntries ?? [])
   const next = following(tokens, index)
   const prev = contentBefore(tokens, index)
-  const reading = entry?.reading || token.reading
+  const reading = preferred.reading
   const pos = entry?.pos || posLabel(token.pos, token.posDetail)
   const parts: string[] = []
 
@@ -152,7 +154,7 @@ export function explainLocally(tokens: AnalyzedToken[], index: number): string {
     parts.push(`「${token.lemma}」，${pos}。`)
   }
 
-  if (entry) parts.push(`${entry.meanings.join('；')}。`)
+  if (preferred.meanings && preferred.meanings.length > 0) parts.push(`${preferred.meanings.join('；')}。`)
   else parts.push(contextualFallback(token, prev, next, reading, pos))
 
   const grammar = grammarLine(token, next, prev)

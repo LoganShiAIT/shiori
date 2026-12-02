@@ -16,6 +16,19 @@ function sharedPrefix(left: string, right: string): number {
   return i
 }
 
+/** Inflected surfaces try the dictionary form when the surface itself is not an entry. */
+export function lookupToken(token: {
+  surface: string
+  lemma: string
+  reading?: string
+  pos?: string
+  posDetail?: string
+}): LexEntry | undefined {
+  const byLemma = lookupLex(token.lemma, token.reading, token.pos, token.posDetail)
+  if (token.surface === token.lemma || byLemma) return byLemma
+  return lookupLex(token.surface, token.reading, token.pos, token.posDetail)
+}
+
 export function lookupLex(
   lemma: string,
   surfaceReading?: string,

@@ -1,7 +1,5 @@
 import type { ScriptLine } from './parseScript.ts'
-import { parseScript } from './parseScript.ts'
-
-const JAPANESE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/
+import { containsJapanese, parseScript, prepareScriptText } from './parseScript.ts'
 
 export const PASTE_TITLE = '粘贴文本'
 export const PASTE_NOTE = '已读入'
@@ -88,6 +86,38 @@ export function reviewThisScriptHref(title: string): string {
 export function editingPasteId(isNewComposer: boolean, editing: boolean, savedId?: string): string | undefined {
   if (isNewComposer || !editing || !savedId) return undefined
   return savedId
+}
+
+/** A blank name is not saved. The same name is left as it is. */
+export function nextScriptTitle(current: string, input: string): string | null {
+  const named = input.normalize('NFC').trim()
+  if (!named) return null
+  if (named === current.trim()) return current
+  return named
+}
+
+/** Speech keeps the speaker. Stage directions stay as written. A type change starts a new paragraph. */
+export function exportScriptText(lines: ScriptLine[]): string {
+  const rows: string[] = []
+  let previous: ScriptLine['type'] | null = null
+  for (const line of lines) {
+    if (previous && previous !== line.type) rows.push('')
+    if (line.type === 'speech') rows.push(`【${line.speaker}】${line.text}`)
+    else rows.push(line.text)
+    previous = line.type
+  }
+  if (rows.length === 0) return ''
+  return `${rows.join('\n')}\n`
+}
+
+export function downloadUtf8(filename: string, text: string, mime = 'text/plain'): void {
+  const blob = new Blob([text], { type: `${mime};charset=utf-8` })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
 }
 
 /** Quiet confirm. The manuscript goes; the cards and their schedule stay under this title. */
@@ -239,9 +269,9 @@ export function pasteFailureMessage(): string {
 }
 
 export function pasteScriptFrom(text: string, id: string, now: Date, title = ''): PasteResult {
-  const trimmed = text.trim()
+  const trimmed = prepareScriptText(text)
   if (!trimmed) return { ok: false, message: '剪贴板是空的。' }
-  if (!JAPANESE.test(trimmed)) return { ok: false, message: '这段里没有可用的日文。' }
+  if (!containsJapanese(trimmed)) return { ok: false, message: '这段里没有可用的日文。' }
   const lines = parseScript(trimmed)
   if (lines.length === 0) return { ok: false, message: '这段里没有可用的日文。' }
   const named = title.trim()

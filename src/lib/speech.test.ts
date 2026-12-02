@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  SLOW_SPEECH_RATE,
   SPEECH_LANG,
   canSpeak,
   closingMarkGroups,
@@ -12,6 +13,7 @@ import {
   speechRequest,
   speakText,
   stopSpeech,
+  writeUtterance,
   type SpeechSink,
   type SpeechUtterance,
 } from './speech.ts'
@@ -44,6 +46,7 @@ describe('speech', () => {
     expect(speechRequest('空', true)).toEqual({ text: '空', lang: SPEECH_LANG })
     expect(speechRequest('  空を見る。  ', true)).toEqual({ text: '空を見る。', lang: SPEECH_LANG })
     expect(SPEECH_LANG).toBe('ja-JP')
+    expect(SLOW_SPEECH_RATE).toBe(0.8)
     const word = stub()
     expect(speakText(word.sink, '空')).toBe(true)
     expect(word.spoken).toEqual([{ text: '空', lang: 'ja-JP' }])
@@ -119,6 +122,12 @@ describe('speech', () => {
     expect(canSpeak(undefined)).toBe(false)
     expect(speechRequest('空', false)).toBeNull()
     expect(speechRequest('   ', true)).toBeNull()
+    const voiced = { text: '', lang: '', rate: 0 }
+    writeUtterance(voiced, { text: 'まど', lang: 'ja-JP' }, 1, { voiceURI: 'kyoko' })
+    expect(voiced).toEqual({ text: 'まど', lang: 'ja-JP', rate: 1, voice: { voiceURI: 'kyoko' } })
+    const plain = { text: '', lang: '', rate: 0 }
+    writeUtterance(plain, { text: 'まど', lang: 'ja-JP' }, 1, null)
+    expect(plain).toEqual({ text: 'まど', lang: 'ja-JP', rate: 1 })
     expect(speakText(null, '空')).toBe(false)
     const sink = stub()
     expect(speakText(sink.sink, '  ')).toBe(false)

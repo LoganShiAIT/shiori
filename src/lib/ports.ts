@@ -1,3 +1,6 @@
+import { blobToDataUrl, OCR_NEEDS_MODEL, recognizeDialogue, shrinkScreenshot } from './ocr.ts'
+import type { AiEnv, AiSettings } from './aiExplain.ts'
+
 export type ExplainRequest = {
   sentence: string
   surface: string
@@ -92,10 +95,23 @@ export function browserClipboard(): TextSource {
   }
 }
 
+/** OpenAI-compatible vision. Without a configured model this does not invent a transcript. */
+export function createVisionOcr(saved: AiSettings | null, env: AiEnv = {}): OcrSource {
+  return {
+    async recognize(image) {
+      const prepared = await shrinkScreenshot(image)
+      const dataUrl = await blobToDataUrl(prepared)
+      const result = await recognizeDialogue(saved, dataUrl, { env })
+      if (!result.ok) throw new Error(result.message)
+      return result.text
+    },
+  }
+}
+
 export function unimplementedOcr(): OcrSource {
   return {
     async recognize() {
-      throw new Error('图片识别还没有接上。这一轮只留了接口。')
+      throw new Error(OCR_NEEDS_MODEL)
     },
   }
 }

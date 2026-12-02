@@ -1,7 +1,14 @@
 import type { KnowledgeCard } from './cards.ts'
+import { normalizeKnownList } from './known.ts'
+import { mergeUserDictionary, normalizeUserDictionary, type UserDictEntry } from './userDict.ts'
 import type { StoredFsrs } from './schedule.ts'
 import type { Deck, ShioriPrefs } from './db.ts'
-import type { StoredScript } from './paste.ts'
+import { PASTE_TITLE, type StoredScript } from './paste.ts'
+import { mergeMarks, normalizeMarks, type MarkBook } from './reading.ts'
+import { mergeLastSentences, mergePins, normalizeLastSentences, normalizePins } from './manuscriptPlace.ts'
+import { inferToday, mergeToday, normalizeToday, type TodayLog } from './today.ts'
+import { mergeCharacterVoices, normalizeCharacterVoices, type CharacterVoices } from './characterVoices.ts'
+import { mergeStudyNotes, normalizeStudyNotes, type StudyNotes } from './studyJournal.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -10,6 +17,14 @@ export type ShioriBackup = {
   cards: KnowledgeCard[]
   scripts: StoredScript[]
   prefs: ShioriPrefs
+  knownWords: string[]
+  userDictionary: UserDictEntry[]
+  marks: MarkBook
+  pins: string[]
+  lastSentences: Record<string, number>
+  today: TodayLog
+  characterVoices: CharacterVoices
+  studyNotes: StudyNotes
 }
 
 export type LibrarySnapshot = {
@@ -17,6 +32,14 @@ export type LibrarySnapshot = {
   cards: KnowledgeCard[]
   scripts: StoredScript[]
   prefs: ShioriPrefs
+  knownWords: string[]
+  userDictionary?: UserDictEntry[]
+  marks?: MarkBook
+  pins?: string[]
+  lastSentences?: Record<string, number>
+  today?: TodayLog
+  characterVoices?: CharacterVoices
+  studyNotes?: StudyNotes
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -27,6 +50,14 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     cards: snapshot.cards,
     scripts: snapshot.scripts,
     prefs: snapshot.prefs,
+    knownWords: normalizeKnownList(snapshot.knownWords),
+    userDictionary: normalizeUserDictionary(snapshot.userDictionary),
+    marks: normalizeMarks(snapshot.marks),
+    pins: normalizePins(snapshot.pins),
+    lastSentences: normalizeLastSentences(snapshot.lastSentences),
+    today: snapshot.today ? normalizeToday(snapshot.today, now) : inferToday(snapshot.cards, now),
+    characterVoices: normalizeCharacterVoices(snapshot.characterVoices),
+    studyNotes: normalizeStudyNotes(snapshot.studyNotes),
   }
 }
 
@@ -53,8 +84,28 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       cards: record.cards,
       scripts: Array.isArray(record.scripts) ? record.scripts : [],
       prefs: record.prefs ?? ({} as ShioriPrefs),
+      knownWords: normalizeKnownList(record.knownWords),
+      userDictionary: normalizeUserDictionary(record.userDictionary),
+      marks: normalizeMarks(record.marks),
+      pins: normalizePins(record.pins),
+      lastSentences: normalizeLastSentences(record.lastSentences),
+      today: record.today ? normalizeToday(record.today, new Date()) : inferToday(record.cards, new Date()),
+      characterVoices: normalizeCharacterVoices(record.characterVoices),
+      studyNotes: normalizeStudyNotes(record.studyNotes),
     },
   }
+}
+
+/** One quiet line. Zero counts stay off the line. */
+export function backupReadSummary(backup: Pick<ShioriBackup, 'cards' | 'scripts' | 'knownWords' | 'userDictionary' | 'marks'>): string {
+  const parts: string[] = []
+  if (backup.cards.length > 0) parts.push(`${backup.cards.length} 张卡`)
+  if (backup.scripts.length > 0) parts.push(`${backup.scripts.length} 篇原稿`)
+  const marks = Object.values(backup.marks).reduce((sum, mark) => sum + mark.lines.length, 0)
+  if (marks > 0) parts.push(`${marks} 处书签`)
+  if (backup.knownWords.length > 0) parts.push(`${backup.knownWords.length} 条熟词`)
+  if (backup.userDictionary.length > 0) parts.push(`${backup.userDictionary.length} 条词典`)
+  return parts.length > 0 ? `已读入：${parts.join(' · ')}` : '已读入备份。'
 }
 
 function fsrsRank(fsrs: StoredFsrs | undefined): number {
@@ -113,11 +164,31 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
 
   const scripts = [...current.scripts]
   for (const script of incoming.scripts) {
-    if (scripts.some((item) => item.id === script.id || item.sourceText === script.sourceText)) continue
-    scripts.push(script)
+    const existing = scripts.find((item) => item.id === script.id || item.sourceText === script.sourceText)
+    if (!existing) {
+      scripts.push(script)
+      continue
+    }
+    const named = script.title.trim()
+    if (!named || named === PASTE_TITLE || named === existing.title) continue
+    const index = scripts.indexOf(existing)
+    scripts[index] = { ...existing, title: named, titleZh: script.titleZh.trim() || named }
   }
 
   const chosen = incoming.prefs?.chosenDeckId
   const chosenDeckId = typeof chosen === 'string' && chosen.trim() ? chosen.trim() : current.prefs.chosenDeckId
-  return { decks, cards, scripts, prefs: { ...current.prefs, chosenDeckId } }
+  return {
+    decks,
+    cards,
+    scripts,
+    prefs: { ...current.prefs, chosenDeckId },
+    knownWords: normalizeKnownList([...(current.knownWords ?? []), ...(incoming.knownWords ?? [])]),
+    userDictionary: mergeUserDictionary(current.userDictionary ?? [], incoming.userDictionary ?? []),
+    marks: mergeMarks(current.marks, incoming.marks),
+    pins: mergePins(current.pins ?? [], incoming.pins ?? []),
+    lastSentences: mergeLastSentences(current.lastSentences, incoming.lastSentences),
+    today: mergeToday(current.today, incoming.today, new Date()),
+    characterVoices: mergeCharacterVoices(current.characterVoices, incoming.characterVoices),
+    studyNotes: mergeStudyNotes(current.studyNotes, incoming.studyNotes),
+  }
 }

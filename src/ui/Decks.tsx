@@ -1,12 +1,45 @@
 import { useEffect, useRef, useState } from 'react'
-import { BACKUP_SUCCESS, TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
-import { exportBackup, parseBackup } from '../lib/backup.ts'
+import { TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.ts'
+import { APKG_EMPTY, APKG_PACKING, apkgDeckName, buildApkgFile, downloadBytes, type ApkgCard } from '../lib/ankiApkg.ts'
+import { backupReadSummary, exportBackup, parseBackup } from '../lib/backup.ts'
+import { loadToday, todayLine } from '../lib/today.ts'
+import { loadCharacterVoices, mergeCharacterVoices, saveCharacterVoices } from '../lib/characterVoices.ts'
+import { loadStudyNotes, mergeStudyNotes, saveStudyNotes } from '../lib/studyJournal.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
-import { cardsInView, deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref, searchMissLabel } from '../lib/deckActions.ts'
+import { deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref } from '../lib/deckActions.ts'
+import {
+  DECK_STATUSES,
+  DECK_STATUS_LABEL,
+  KNOWN_EMPTY,
+  cardsInDeckView,
+  DECK_SORT_LABEL,
+  DECK_SORTS,
+  sortDeckCards,
+  type DeckSort,
+  deckCountLine,
+  deckSourceNames,
+  masteredCardCount,
+  knownWordsLabel,
+  listedKnown,
+  type DeckStatus,
+} from '../lib/deckFilter.ts'
 import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTargets, showDeckEmptyLine } from '../lib/deckEdit.ts'
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
+import { loadMarks, mergeMarks, saveMarks } from '../lib/reading.ts'
+import {
+  loadLastSentences,
+  loadPins,
+  mergeLastSentences,
+  mergePins,
+  saveLastSentences,
+  savePins,
+} from '../lib/manuscriptPlace.ts'
+import { browserPrefStore } from '../lib/reviewPrefs.ts'
+import { DICT_EMPTY, DICT_REMOVE, dictImportNote, listedUserDict, mergeDictRows, parseDictTsv, userDictLabel, userDictTsv } from '../lib/userDict.ts'
+import { batchLabel, batchRemoveConfirm, pruneBatch, withBatchId } from '../lib/deckBatch.ts'
+import { DUPLICATE_MERGED, DUPLICATE_MERGE, duplicateGroups, duplicateLabel, mergePlan } from '../lib/duplicates.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
 
@@ -16,6 +49,9 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [dupOnly, setDupOnly] = useState(false)
+  const [sort, setSort] = useState<DeckSort>('due')
+  const [resetId, setResetId] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [rename, setRename] = useState('')
@@ -27,9 +63,20 @@ export function Decks({ go }: { go: (to: string) => void }) {
     setNow(new Date())
   }, [library.cards])
   const [query, setQuery] = useState('')
+  const [status, setStatus] = useState<DeckStatus>('all')
+  const [source, setSource] = useState<string | null>(null)
+  const [knownOpen, setKnownOpen] = useState(false)
+  const [dictOpen, setDictOpen] = useState(false)
+  const [dictNote, setDictNote] = useState<string | null>(null)
+  const dictFile = useRef<HTMLInputElement>(null)
+  const [batching, setBatching] = useState(false)
+  const [picked, setPicked] = useState<string[]>([])
+  const [confirmBatch, setConfirmBatch] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmCardId, setConfirmCardId] = useState<string | null>(null)
   const [confirmMove, setConfirmMove] = useState<{ cardId: string; deckId: string } | null>(null)
+  const [apkgNote, setApkgNote] = useState<{ deckId: string; text: string } | null>(null)
+  const packing = useRef(false)
 
   const dueCount = library.cards.filter((card) => isSchedulableDue(card, now)).length
 
@@ -69,6 +116,14 @@ export function Decks({ go }: { go: (to: string) => void }) {
           sitting: library.sitting,
           chosenDeckId: library.chosenDeckId,
         },
+        knownWords: library.knownWords,
+        userDictionary: library.userDictionary,
+        marks: loadMarks(browserPrefStore()),
+        pins: loadPins(browserPrefStore()),
+        lastSentences: loadLastSentences(browserPrefStore()),
+        today: loadToday(browserPrefStore()),
+        characterVoices: loadCharacterVoices(browserPrefStore()),
+        studyNotes: loadStudyNotes(browserPrefStore()),
       },
       new Date(),
     )
@@ -88,14 +143,43 @@ export function Decks({ go }: { go: (to: string) => void }) {
         return
       }
       await library.importBackup(parsed.backup)
-      setNotice(BACKUP_SUCCESS)
+      saveMarks(browserPrefStore(), mergeMarks(loadMarks(browserPrefStore()), parsed.backup.marks))
+      savePins(browserPrefStore(), mergePins(loadPins(browserPrefStore()), parsed.backup.pins))
+      saveLastSentences(browserPrefStore(), mergeLastSentences(loadLastSentences(browserPrefStore()), parsed.backup.lastSentences))
+      saveCharacterVoices(
+        browserPrefStore(),
+        mergeCharacterVoices(loadCharacterVoices(browserPrefStore()), parsed.backup.characterVoices),
+      )
+      saveStudyNotes(browserPrefStore(), mergeStudyNotes(loadStudyNotes(browserPrefStore()), parsed.backup.studyNotes))
+      setNotice(backupReadSummary(parsed.backup))
     } catch {
       setNotice('没有读到备份。')
     }
   }
 
+  function viewOf(deckId: string) {
+    return sortDeckCards(
+      cardsInDeckView(library.cards, deckId, query, status, source, now, (card) => manuscriptTitle(card, library.scripts)),
+      sort,
+    )
+  }
+
+  function groupsOf(deckId: string) {
+    return duplicateGroups(library.cards, deckId)
+  }
+
+  function mergeGroup(deckId: string, keyId: string) {
+    const group = groupsOf(deckId).find((item) => item[0]?.id === keyId)
+    if (!group) return
+    const plan = mergePlan(group)
+    if (!plan) return
+    library.updateCard(plan.keepId, { reading: plan.reading, meaning: plan.meaning, note: plan.note })
+    for (const id of plan.dropIds) library.removeCard(id)
+    setNotice(DUPLICATE_MERGED)
+  }
+
   function exportDeck(deck: Deck) {
-    const rows = cardsInView(library.cards, deck.id, query).map((card) => ({
+    const rows = viewOf(deck.id).map((card) => ({
         lemma: card.lemma,
         reading: card.reading,
         meaning: card.meaning,
@@ -108,6 +192,44 @@ export function Decks({ go }: { go: (to: string) => void }) {
       }))
     if (rows.length === 0) return
     downloadText(`shiori-${deck.name}.txt`, toAnkiTsv(rows))
+  }
+
+  async function exportApkg(deck: Deck) {
+    if (packing.current) return
+    const visible = viewOf(deck.id)
+    if (visible.length === 0) {
+      setApkgNote({ deckId: deck.id, text: APKG_EMPTY })
+      return
+    }
+    const sources = visible.map((card) => manuscriptTitle(card, library.scripts))
+    const narrowed = Boolean(query.trim() || source || status !== 'all')
+    const deckName = apkgDeckName(sources, narrowed)
+    const rows: ApkgCard[] = visible.map((card) => ({
+      lemma: card.lemma,
+      reading: card.reading,
+      meaning: card.meaning,
+      sentence: card.sentence,
+      sentenceReading: card.sentenceReading,
+      speaker: card.speaker,
+      source: manuscriptTitle(card, library.scripts),
+      note: card.note,
+      suspended: card.suspended,
+    }))
+    packing.current = true
+    setApkgNote({ deckId: deck.id, text: APKG_PACKING })
+    try {
+      const result = await buildApkgFile(rows, deckName)
+      if (!result.ok) {
+        setApkgNote({ deckId: deck.id, text: result.message })
+        return
+      }
+      downloadBytes('shiori.apkg', result.bytes)
+      setApkgNote({ deckId: deck.id, text: `已导出 ${result.count} 张 .apkg` })
+    } catch {
+      setApkgNote({ deckId: deck.id, text: '没有打出包。' })
+    } finally {
+      packing.current = false
+    }
   }
 
   async function readTsv(file: File | undefined) {
@@ -129,9 +251,63 @@ export function Decks({ go }: { go: (to: string) => void }) {
     }
   }
 
+  useEffect(() => {
+    if (!batching) return
+    const visible = library.decks.flatMap((deck) => viewOf(deck.id).map((card) => card.id))
+    setPicked((ids) => {
+      const next = pruneBatch(ids, visible)
+      return next.length === ids.length && next.every((id, index) => id === ids[index]) ? ids : next
+    })
+  }, [batching, query, status, source, library.cards, library.decks])
+
   if (!library.ready) return <p className="loading">正在打开书签</p>
 
-  const miss = searchMissLabel(query, library.cards)
+  const dupCount = library.decks.reduce((sum, deck) => sum + groupsOf(deck.id).length, 0)
+  const sources = deckSourceNames(library.cards.map((card) => manuscriptTitle(card, library.scripts)))
+  const narrowed = Boolean(query.trim() || source || status !== 'all')
+  const anyVisible = library.decks.some((deck) => viewOf(deck.id).length > 0)
+  const miss = narrowed && library.cards.length > 0 && !anyVisible ? '没有找到。' : null
+  const knownList = listedKnown(library.knownWords, query)
+  const dictList = listedUserDict(library.userDictionary, query)
+  const visibleIds = library.decks.flatMap((deck) => viewOf(deck.id).map((card) => card.id))
+  const chosen = pruneBatch(picked, visibleIds)
+
+  function finishBatch() {
+    setBatching(false)
+    setPicked([])
+    setConfirmBatch(false)
+  }
+
+  function applyBatchMove(deckId: string) {
+    for (const id of chosen) library.moveCard(id, deckId)
+    setPicked([])
+    setConfirmBatch(false)
+  }
+
+  function applyBatchRemove() {
+    for (const id of chosen) library.removeCard(id)
+    setPicked([])
+    setConfirmBatch(false)
+  }
+
+  async function readDict(file: File | undefined) {
+    if (!file) {
+      setDictNote(dictImportNote(0))
+      return
+    }
+    try {
+      const merged = mergeDictRows(library.userDictionary, parseDictTsv(await file.text()), new Date())
+      library.replaceUserDictionary(merged.entries)
+      setDictOpen(true)
+      setDictNote(dictImportNote(merged.imported))
+    } catch {
+      setDictNote(dictImportNote(0))
+    }
+  }
+
+  function exportDict() {
+    downloadText('shiori-dictionary.tsv', userDictTsv(library.userDictionary))
+  }
 
   return (
     <section className="deck-page">
@@ -140,6 +316,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         <p className="deck-count">
           {library.decks.length} 叠 · {library.cards.length} 张
         </p>
+        <p className="today-line">{todayLine(library.today, new Date())}</p>
         <p className="due-today">
           {dueTodayLabel(dueCount)}
           {dueReviewHref(dueCount) && (
@@ -154,6 +331,13 @@ export function Decks({ go }: { go: (to: string) => void }) {
           </button>
           <button type="button" className="text-btn" onClick={() => fileRef.current?.click()}>
             读入备份
+          </button>
+          <button
+            type="button"
+            className={batching ? 'text-btn is-active' : 'text-btn'}
+            onClick={() => (batching ? finishBatch() : setBatching(true))}
+          >
+            批量整理
           </button>
           <input
             ref={fileRef}
@@ -180,15 +364,79 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
         {notice && <p className="note-line">{notice}</p>}
         {library.cards.length > 0 && (
-          <label className="deck-search">
-            <span>查找</span>
-            <input
-              className="quiet-input"
-              value={query}
-              placeholder="词、读音或释义"
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
+          <>
+            <label className="deck-search">
+              <span>查找</span>
+              <input
+                className="quiet-input"
+                value={query}
+                placeholder="词、读音或释义"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            <div className="deck-filters">
+              <p className="ruby-switch">
+                {DECK_STATUSES.map((item, index) => (
+                  <span key={item}>
+                    {index > 0 && <span className="scope-dot">·</span>}
+                    <button
+                      type="button"
+                      className={status === item ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setStatus(item)}
+                    >
+                      {DECK_STATUS_LABEL[item]}
+                    </button>
+                  </span>
+                ))}
+                {dupCount > 0 && (
+                  <>
+                    <span className="scope-dot">·</span>
+                    <button
+                      type="button"
+                      className={dupOnly ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setDupOnly((value) => !value)}
+                    >
+                      {duplicateLabel(dupCount)}
+                    </button>
+                  </>
+                )}
+              </p>
+              {sources.length >= 2 && (
+                <p className="ruby-switch">
+                  <button type="button" className={source ? 'scope-btn' : 'scope-btn is-active'} onClick={() => setSource(null)}>
+                    全部出处
+                  </button>
+                  {sources.map((name) => (
+                    <span key={name}>
+                      <span className="scope-dot">·</span>
+                      <button
+                        type="button"
+                        className={source === name ? 'scope-btn is-active' : 'scope-btn'}
+                        onClick={() => setSource(name)}
+                      >
+                        {name}
+                      </button>
+                    </span>
+                  ))}
+                </p>
+              )}
+              <p className="ruby-switch">
+                <span>排序</span>
+                {DECK_SORTS.map((item, index) => (
+                  <span key={item}>
+                    {index > 0 && <span className="scope-dot">·</span>}
+                    <button
+                      type="button"
+                      className={sort === item ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setSort(item)}
+                    >
+                      {DECK_SORT_LABEL[item]}
+                    </button>
+                  </span>
+                ))}
+              </p>
+            </div>
+          </>
         )}
       </header>
 
@@ -208,10 +456,108 @@ export function Decks({ go }: { go: (to: string) => void }) {
         </div>
       )}
 
+      {batching && (
+        <div className="batch-bar">
+          <p className="ruby-switch">
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setPicked(visibleIds)
+                setConfirmBatch(false)
+              }}
+            >
+              全选当前
+            </button>
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setPicked([])
+                setConfirmBatch(false)
+              }}
+            >
+              清空选择
+            </button>
+            <button type="button" className="text-btn" onClick={finishBatch}>
+              完成
+            </button>
+          </p>
+          {chosen.length > 0 && (
+            <p className="batch-ops">
+              <span>{batchLabel(chosen.length)}</span>
+              {library.decks.length > 1 && (
+                <label className="move-to">
+                  移至
+                  <select
+                    className="quiet-select"
+                    aria-label="移至牌组"
+                    value=""
+                    onChange={(event) => {
+                      const id = event.target.value
+                      if (id) applyBatchMove(id)
+                    }}
+                  >
+                    <option value="">选择</option>
+                    {library.decks.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  for (const id of chosen) library.setSuspended(id, true)
+                  setConfirmBatch(false)
+                }}
+              >
+                搁置
+              </button>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  for (const id of chosen) library.setSuspended(id, false)
+                  setConfirmBatch(false)
+                }}
+              >
+                恢复
+              </button>
+              {confirmBatch ? (
+                <>
+                  <button type="button" className="text-btn" onClick={applyBatchRemove}>
+                    {batchRemoveConfirm(chosen.length)}
+                  </button>
+                  <button type="button" className="text-btn" onClick={() => setConfirmBatch(false)}>
+                    取消
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="text-btn" onClick={() => setConfirmBatch(true)}>
+                  移出
+                </button>
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
       {library.decks.map((deck) => {
-        const cards = cardsInView(library.cards, deck.id, query)
-        if (query.trim() && cards.length === 0) return null
-        const href = reviewHref(deck.id, cards, query)
+        const groups = groupsOf(deck.id)
+        const cards = dupOnly
+          ? groups.flatMap((group) =>
+              group.flatMap((item) => {
+                const card = library.cards.find((entry) => entry.id === item.id)
+                return card ? [card] : []
+              }),
+            )
+          : viewOf(deck.id)
+        if ((dupOnly || narrowed) && cards.length === 0) return null
+        const href = reviewHref(deck.id, cards, query, narrowed)
         const due = cards.filter((card) => isSchedulableDue(card, now)).length
         return (
           <section key={deck.id} className="deck-block">
@@ -256,7 +602,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                   </h2>
                 )}
                 <p className="deck-meta">
-                  {cards.length} 张{due > 0 ? ` · ${due} 张到期` : ''}
+                  {deckCountLine(cards.length, due, masteredCardCount(library.cards, deck.id))}
                 </p>
               </div>
               <div className="deck-tools">
@@ -268,6 +614,10 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 <button type="button" className="text-btn" onClick={() => exportDeck(deck)}>
                   导出
                 </button>
+                <button type="button" className="text-btn" onClick={() => void exportApkg(deck)}>
+                  导出 Anki (.apkg)
+                </button>
+                {apkgNote?.deckId === deck.id && <span className="batch-note">{apkgNote.text}</span>}
                 <button
                   type="button"
                   className="text-btn"
@@ -307,8 +657,29 @@ export function Decks({ go }: { go: (to: string) => void }) {
             {cards.map((card) => {
               const open = openId === card.id
               const finding = deckRowFinding(card, library.scripts)
+              const head = groups.find((group) => group[0]?.id === card.id)
               return (
-                <div key={card.id} className="row">
+                <div key={card.id}>
+                {dupOnly && head && (
+                  <p className="note-line dup-merge">
+                    <button type="button" className="text-btn" onClick={() => mergeGroup(deck.id, card.id)}>
+                      {DUPLICATE_MERGE}
+                    </button>
+                  </p>
+                )}
+                <div className={batching ? 'row is-batch' : 'row'}>
+                  {batching && (
+                    <input
+                      className="row-check"
+                      type="checkbox"
+                      aria-label={`选择${card.lemma}`}
+                      checked={chosen.includes(card.id)}
+                      onChange={(event) => {
+                        setPicked(withBatchId(chosen, card.id, event.target.checked))
+                        setConfirmBatch(false)
+                      }}
+                    />
+                  )}
                   <button
                     type="button"
                     className="row-main"
@@ -338,21 +709,58 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     >
                       {card.suspended ? '恢复' : '搁置'}
                     </button>
-                    {moveTargets(deck.id, library.decks).map((item) =>
-                        confirmMove?.cardId === card.id && confirmMove.deckId === item.id ? null : (
-                          <button
-                            key={item.id}
-                            type="button"
-                            className="text-btn"
-                            onClick={() => {
-                              setConfirmCardId(null)
-                              setConfirmMove({ cardId: card.id, deckId: item.id })
-                            }}
-                          >
-                            移到「{item.name}」
-                          </button>
-                        ),
-                      )}
+                    {moveTargets(deck.id, library.decks).length > 0 && (
+                      <label className="move-to">
+                        移至
+                        <select
+                          className="quiet-select"
+                          aria-label={`把${card.lemma}移至`}
+                          value=""
+                          onChange={(event) => {
+                            const id = event.target.value
+                            if (!id) return
+                            setConfirmCardId(null)
+                            setConfirmMove({ cardId: card.id, deckId: id })
+                          }}
+                        >
+                          <option value="">选择</option>
+                          {moveTargets(deck.id, library.decks).map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {resetId === card.id ? (
+                      <span className="reset-confirm">
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => {
+                            library.resetCard(card.id)
+                            setResetId(null)
+                          }}
+                        >
+                          确认重置
+                        </button>
+                        <button type="button" className="text-btn" onClick={() => setResetId(null)}>
+                          取消
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          setConfirmCardId(null)
+                          setConfirmMove(null)
+                          setResetId(card.id)
+                        }}
+                      >
+                        重置进度
+                      </button>
+                    )}
                     {confirmCardId !== card.id && (
                       <button
                         type="button"
@@ -423,6 +831,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     </div>
                   )}
                 </div>
+                </div>
               )
             })}
           </section>
@@ -463,6 +872,80 @@ export function Decks({ go }: { go: (to: string) => void }) {
           <button type="button" className="text-btn" onClick={() => setNaming(true)}>
             新的一叠
           </button>
+        )}
+      </div>
+
+      <div className="known-shelf">
+        <button type="button" className="text-btn" aria-expanded={knownOpen} onClick={() => setKnownOpen((open) => !open)}>
+          {knownWordsLabel(library.knownWords.length)}
+        </button>
+        {knownOpen && knownList.length === 0 && <p className="note-line">{library.knownWords.length === 0 ? KNOWN_EMPTY : '没有找到。'}</p>}
+        {knownOpen && knownList.length > 0 && (
+          <ul className="known-list">
+            {knownList.map((word) => (
+              <li key={word}>
+                <span className="jp" lang="ja">
+                  {word}
+                </span>
+                <button type="button" className="text-btn" onClick={() => library.setKnown(word, false)}>
+                  取消已熟
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="known-shelf">
+        <button type="button" className="text-btn" aria-expanded={dictOpen} onClick={() => setDictOpen((open) => !open)}>
+          {userDictLabel(library.userDictionary.length)}
+        </button>
+        {dictOpen && (
+          <p className="dict-io">
+            <button type="button" className="text-btn" onClick={() => dictFile.current?.click()}>
+              导入 TSV
+            </button>
+            <button type="button" className="text-btn" onClick={exportDict}>
+              导出 TSV
+            </button>
+            {dictNote && <span className="batch-note">{dictNote}</span>}
+            <input
+              ref={dictFile}
+              className="file-input"
+              type="file"
+              accept=".tsv,.txt,text/tab-separated-values,text/plain"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                void readDict(file)
+              }}
+            />
+          </p>
+        )}
+        {dictOpen && dictList.length === 0 && (
+          <p className="note-line">{library.userDictionary.length === 0 ? DICT_EMPTY : '没有找到。'}</p>
+        )}
+        {dictOpen && dictList.length > 0 && (
+          <ul className="known-list">
+            {dictList.map((entry) => (
+              <li key={entry.term}>
+                <span className="dict-main">
+                  <span className="jp" lang="ja">
+                    {entry.term}
+                  </span>
+                  {entry.reading && (
+                    <span className="kana" lang="ja">
+                      {entry.reading}
+                    </span>
+                  )}
+                  {entry.meaning && <span className="dict-meaning">{entry.meaning}</span>}
+                </span>
+                <button type="button" className="text-btn" onClick={() => library.removeUserEntry(entry.term)}>
+                  {DICT_REMOVE}
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

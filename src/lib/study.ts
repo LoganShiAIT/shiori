@@ -1,13 +1,14 @@
 import { formatInterval } from './interval.ts'
 
-export type StudyMode = 'read' | 'gloss' | 'context'
+export type StudyMode = 'read' | 'gloss' | 'context' | 'listen'
 
-export const STUDY_MODES: StudyMode[] = ['read', 'gloss', 'context']
+export const STUDY_MODES: StudyMode[] = ['read', 'gloss', 'context', 'listen']
 
 export const STUDY_MODE_LABEL: Record<StudyMode, string> = {
   read: '认读',
   gloss: '释义',
   context: '语境',
+  listen: '听音',
 }
 
 export const DEFAULT_STUDY_MODE: StudyMode = 'read'
@@ -38,9 +39,28 @@ const answer: FacePlan = {
 
 export function facePlan(mode: StudyMode, revealed: boolean): FacePlan {
   if (revealed) return answer
+  if (mode === 'listen') return { ...hidden }
   if (mode === 'read') return { ...hidden, lemma: true, cloze: true }
   if (mode === 'gloss') return { ...hidden, lemma: true, reading: true }
   return { ...hidden, cloze: true }
+}
+
+export const LISTEN_AGAIN = '再听一遍（R）'
+
+/** The listening front is only the paper prompt. The back is a normal answer. */
+export function listeningFace(mode: StudyMode, revealed: boolean): boolean {
+  return mode === 'listen' && !revealed
+}
+
+/** Speak once when a card is first heard, and again when the mode becomes 听音. */
+export function listenCue(
+  prev: { cardId: string; mode: string } | null,
+  next: { cardId: string; mode: string; revealed: boolean },
+): boolean {
+  if (next.mode !== 'listen' || next.revealed || !next.cardId) return false
+  if (!prev) return true
+  if (prev.cardId !== next.cardId) return true
+  return prev.mode !== 'listen'
 }
 
 /** 认读正面不朗读。词已经露出来时才读词；整句只在背面。 */
@@ -83,6 +103,10 @@ export type SessionTally = {
 
 export function emptyTally(): SessionTally {
   return { reviewed: 0, again: 0, hard: 0, good: 0, easy: 0 }
+}
+
+export function sessionRecapLine(tally: SessionTally): string {
+  return `本轮复习 ${tally.reviewed} 张 · 重来 ${tally.again} · 困难 ${tally.hard} · 一般 ${tally.good} · 容易 ${tally.easy}`
 }
 
 export function sessionEndActions(canUndo: boolean): readonly ['回到阅读'] | readonly ['回到阅读', '撤销上一张'] {

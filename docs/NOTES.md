@@ -1,4 +1,4 @@
-# Shiori / 棧 — Visual design references
+# 栞 / Shiori — Visual design references
 
 Collected 30 Nov 2026 from public gallery pages (no sign-in).  
 Target: calm, typography-first Japanese visual-novel reading + SRS flashcard learning. Warm paper/ink or refined editorial. Avoid Duolingo gamification, RGB gamer HUD, and generic AI-dashboard chrome.

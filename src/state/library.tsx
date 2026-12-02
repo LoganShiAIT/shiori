@@ -6,6 +6,7 @@ import {
   createKnowledgeCard,
   isSameCard,
   removeExample,
+  resetCardSchedule,
   selectExample,
   suspendCard,
   unsuspendCard,
@@ -23,7 +24,11 @@ import { reviseCardsForScript, type StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { DEFAULT_FURIGANA, type FuriganaMode } from '../lib/furiganaMode.ts'
+import { withKnown } from '../lib/known.ts'
+import { removeEntry, upsertEntry, type UserDictEntry } from '../lib/userDict.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
+import { browserPrefStore } from '../lib/reviewPrefs.ts'
+import { loadToday, noteAdded, noteReview, saveToday, undoReview, type TodayLog } from '../lib/today.ts'
 
 type LibraryApi = {
   ready: boolean
@@ -46,6 +51,7 @@ type LibraryApi = {
   removeDeck: (id: string) => Promise<boolean>
   moveCard: (id: string, deckId: string) => void
   setSuspended: (id: string, suspended: boolean) => void
+  resetCard: (id: string) => void
   importBackup: (backup: ShioriBackup) => Promise<void>
   importTsv: (deckId: string, rows: AnkiRow[]) => number
   setSitting: (sitting: StoredSitting | null) => void
@@ -54,10 +60,18 @@ type LibraryApi = {
   grade: (id: string, name: GradeName) => void
   restoreCard: (card: KnowledgeCard) => void
   removeCard: (id: string) => void
+  undoTodayReview: () => void
   setStudyMode: (mode: StudyMode) => void
   setLastScriptId: (id: string | null) => void
   chosenDeckId: string
   setChosenDeckId: (id: string) => void
+  knownWords: string[]
+  setKnown: (lemma: string, known: boolean) => void
+  userDictionary: UserDictEntry[]
+  saveUserEntry: (input: { term: string; reading: string; meaning: string }) => void
+  removeUserEntry: (term: string) => void
+  replaceUserDictionary: (entries: UserDictEntry[]) => void
+  today: TodayLog
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null)
@@ -73,16 +87,31 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [chosenDeckId, setChosenDeckIdState] = useState(DEFAULT_DECK_ID)
   const [scripts, setScripts] = useState<StoredScript[]>([])
   const [sitting, setSittingState] = useState<StoredSitting | null>(null)
+  const [knownWords, setKnownWords] = useState<string[]>([])
+  const [userDictionary, setUserDictionary] = useState<UserDictEntry[]>([])
+  const [today, setToday] = useState<TodayLog>(() => loadToday(browserPrefStore()))
+  const todayRef = useRef(today)
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
   const scriptsRef = useRef(scripts)
+  const knownRef = useRef(knownWords)
+  const dictRef = useRef(userDictionary)
   const prefsRef = useRef<ShioriPrefs>(defaultPrefs())
   useEffect(() => {
     cardsRef.current = cards
   }, [cards])
   useEffect(() => {
+    todayRef.current = today
+  }, [today])
+  useEffect(() => {
     scriptsRef.current = scripts
   }, [scripts])
+  useEffect(() => {
+    knownRef.current = knownWords
+  }, [knownWords])
+  useEffect(() => {
+    dictRef.current = userDictionary
+  }, [userDictionary])
 
   useEffect(() => {
     let cancel = false
@@ -101,6 +130,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setChosenDeckIdState(data.prefs.chosenDeckId)
           setSittingState(data.prefs.sitting)
           setScripts(data.scripts)
+          knownRef.current = data.knownWords
+          setKnownWords(data.knownWords)
+          dictRef.current = data.userDictionary
+          setUserDictionary(data.userDictionary)
           setPersistent(stored)
           setReady(true)
         })
@@ -159,6 +192,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.saveCard(next)
   }, [])
 
+  const resetCard = useCallback((id: string) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = resetCardSchedule(current, new Date())
+    const cards = cardsRef.current.map((card) => (card.id === id ? next : card))
+    cardsRef.current = cards
+    setCards(cards)
+    void storeRef.current?.saveCard(next)
+  }, [])
+
   const moveCardTo = useCallback((id: string, deckId: string) => {
     const current = cardsRef.current.find((card) => card.id === id)
     if (!current) return
@@ -180,17 +223,36 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const applySnapshot = useCallback(async (backup: ShioriBackup) => {
     const merged = mergeBackup(
-      { decks, cards: cardsRef.current, scripts, prefs: prefsRef.current },
+      {
+        decks,
+        cards: cardsRef.current,
+        scripts,
+        prefs: prefsRef.current,
+        knownWords: knownRef.current,
+        userDictionary: dictRef.current,
+      },
       backup,
     )
     setDecks(merged.decks)
     setCards(merged.cards)
     setScripts(merged.scripts)
     setChosenDeckIdState(merged.prefs.chosenDeckId)
+    knownRef.current = merged.knownWords
+    setKnownWords(merged.knownWords)
+    const dictionary = merged.userDictionary ?? []
+    dictRef.current = dictionary
+    setUserDictionary(dictionary)
     const nextPrefs = { ...prefsRef.current, chosenDeckId: merged.prefs.chosenDeckId }
     prefsRef.current = nextPrefs
     cardsRef.current = merged.cards
+    if (merged.today) {
+      const savedToday = saveToday(browserPrefStore(), merged.today)
+      todayRef.current = savedToday
+      setToday(savedToday)
+    }
     await storeRef.current?.savePrefs(nextPrefs)
+    await storeRef.current?.saveKnown(merged.knownWords)
+    await storeRef.current?.saveUserDictionary(dictionary)
     for (const deck of merged.decks) await storeRef.current?.saveDeck(deck)
     for (const card of merged.cards) await storeRef.current?.saveCard(card)
     for (const script of merged.scripts) await storeRef.current?.saveScript(script)
@@ -199,6 +261,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const addCard = useCallback(async (draft: CardDraft) => {
     if (cardsRef.current.some((card) => isSameCard(card, draft))) return 'duplicate' as const
     const card = createKnowledgeCard(draft, new Date())
+    const nextToday = saveToday(browserPrefStore(), noteAdded(todayRef.current, new Date()))
+    todayRef.current = nextToday
+    setToday(nextToday)
     setCards((prev) => [...prev, card])
     await storeRef.current?.saveCard(card)
     return 'added' as const
@@ -208,8 +273,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const current = cardsRef.current.find((card) => card.id === id)
     if (!current) return
     const next = applyGrade(current, name, new Date())
+    const nextToday = saveToday(browserPrefStore(), noteReview(todayRef.current, new Date()))
+    todayRef.current = nextToday
+    setToday(nextToday)
     setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
     void storeRef.current?.saveCard(next)
+  }, [])
+
+  const undoTodayReview = useCallback(() => {
+    const nextToday = saveToday(browserPrefStore(), undoReview(todayRef.current, new Date()))
+    todayRef.current = nextToday
+    setToday(nextToday)
   }, [])
 
   const restoreCard = useCallback((card: KnowledgeCard) => {
@@ -315,6 +389,33 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.savePrefs(next)
   }, [])
 
+  const setKnown = useCallback((lemma: string, known: boolean) => {
+    const next = withKnown(knownRef.current, lemma, known)
+    knownRef.current = next
+    setKnownWords(next)
+    void storeRef.current?.saveKnown(next)
+  }, [])
+
+  const saveUserEntry = useCallback((input: { term: string; reading: string; meaning: string }) => {
+    const next = upsertEntry(dictRef.current, input, new Date())
+    dictRef.current = next
+    setUserDictionary(next)
+    void storeRef.current?.saveUserDictionary(next)
+  }, [])
+
+  const removeUserEntry = useCallback((term: string) => {
+    const next = removeEntry(dictRef.current, term)
+    dictRef.current = next
+    setUserDictionary(next)
+    void storeRef.current?.saveUserDictionary(next)
+  }, [])
+
+  const replaceUserDictionary = useCallback((entries: UserDictEntry[]) => {
+    dictRef.current = entries
+    setUserDictionary(entries)
+    void storeRef.current?.saveUserDictionary(entries)
+  }, [])
+
   const setLastScriptId = useCallback((id: string | null) => {
     const next = { ...prefsRef.current, lastScriptId: id }
     prefsRef.current = next
@@ -344,6 +445,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeDeck: removeDeckById,
       moveCard: moveCardTo,
       setSuspended,
+      resetCard,
       importBackup: applySnapshot,
       importTsv: importTsvRows,
       setSitting,
@@ -356,6 +458,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setLastScriptId,
       chosenDeckId,
       setChosenDeckId,
+      knownWords,
+      setKnown,
+      userDictionary,
+      saveUserEntry,
+      removeUserEntry,
+      replaceUserDictionary,
+      today,
+      undoTodayReview,
     }),
     [
       ready,
@@ -378,6 +488,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeDeckById,
       moveCardTo,
       setSuspended,
+      resetCard,
       applySnapshot,
       importTsvRows,
       setSitting,
@@ -390,6 +501,14 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setLastScriptId,
       chosenDeckId,
       setChosenDeckId,
+      knownWords,
+      setKnown,
+      userDictionary,
+      saveUserEntry,
+      removeUserEntry,
+      replaceUserDictionary,
+      today,
+      undoTodayReview,
     ],
   )
 

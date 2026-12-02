@@ -51,6 +51,17 @@ function kuromojiDict(): Plugin {
 
 export default defineConfig({
   plugins: [react(), kuromojiDict()],
+  build: {
+    rollupOptions: {
+      input: {
+        app: path.resolve('index.html'),
+        sw: path.resolve('src/sw.ts'),
+      },
+      output: {
+        entryFileNames: (chunk) => (chunk.name === 'sw' ? 'sw.js' : 'assets/[name]-[hash].js'),
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 43123,
@@ -66,5 +77,10 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     testTimeout: 30000,
     hookTimeout: 30000,
+    server: {
+      deps: {
+        external: [/sql\.js/],
+      },
+    },
   },
 })

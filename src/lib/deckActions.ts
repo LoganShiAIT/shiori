@@ -35,15 +35,56 @@ export function moveSelection(spots: WordSpot[], current: WordSpot | null, direc
   return spots[next]!
 }
 
-export function readerKeyAction(
-  key: string,
-  saved: boolean,
-): 'prev' | 'next' | 'add' | 'clear' | 'none' {
+export type ReaderKey =
+  | 'prev'
+  | 'next'
+  | 'add'
+  | 'known'
+  | 'clear'
+  | 'line-prev'
+  | 'line-next'
+  | 'speak-word'
+  | 'speak-line'
+  | 'bookmark'
+  | 'translate'
+  | 'focus'
+  | 'none'
+
+export function readerKeyAction(key: string, saved: boolean, shift = false): ReaderKey {
+  if (key === 'f' || key === 'F') return 'focus'
+  if (key === 'K') return 'known'
   if (key === 'ArrowLeft' || key === 'j') return 'prev'
   if (key === 'ArrowRight' || key === 'k') return 'next'
+  if (key === 'ArrowUp') return 'line-prev'
+  if (key === 'ArrowDown') return 'line-next'
+  if (key === 'r' || key === 'R') return shift ? 'speak-line' : 'speak-word'
+  if (key === 'b' || key === 'B') return 'bookmark'
+  if (key === 't' || key === 'T') return 'translate'
   if (key === 'Enter') return saved ? 'none' : 'add'
   if (key === 'Escape') return 'clear'
   return 'none'
+}
+
+/** Esc clears a selected word before it leaves 专注. */
+export function focusEscape(selected: boolean, focused: boolean): 'clear' | 'exit' | 'none' {
+  if (selected) return 'clear'
+  return focused ? 'exit' : 'none'
+}
+
+/** First token the reader can click. Null when the line is only punctuation. */
+export function firstClickableToken(tokens: readonly { clickable: boolean }[]): number | null {
+  const index = tokens.findIndex((token) => token.clickable)
+  return index < 0 ? null : index
+}
+
+/** Step among the lines still on the page. The ends stay put. */
+export function stepLine(visible: readonly number[], current: number | null, direction: 1 | -1): number | null {
+  if (visible.length === 0) return null
+  const at = current == null ? -1 : visible.indexOf(current)
+  if (at < 0) return direction > 0 ? visible[0]! : visible[visible.length - 1]!
+  const next = at + direction
+  if (next < 0 || next >= visible.length) return visible[at]!
+  return visible[next]!
 }
 
 export function savedLemmas(cards: KnowledgeCard[], deckId: string): Set<string> {
@@ -138,9 +179,9 @@ export function cardsInView<T extends { deckId: string; lemma: string; reading: 
 }
 
 /** Filtered review lists the visible ids. An empty filter does not open a session. */
-export function reviewHref(deckId: string, visible: { id: string }[], query: string): string | null {
+export function reviewHref(deckId: string, visible: { id: string }[], query: string, narrowed = Boolean(query.trim())): string | null {
   if (visible.length === 0) return null
-  if (!query.trim()) return `/review?deck=${encodeURIComponent(deckId)}`
+  if (!narrowed) return `/review?deck=${encodeURIComponent(deckId)}`
   return `/review?deck=${encodeURIComponent(deckId)}&cards=${visible.map((card) => card.id).join(',')}`
 }
 
@@ -251,10 +292,15 @@ export function batchLabel(count: number, deckName: string): string {
   return `将加入 ${count} 张`
 }
 
-export const READER_HINT = '← → 选词 · Enter 加入 · Esc 取消'
+export const READER_HINT = '← → 选词 · Enter 加入 · K 已熟 · Esc 取消'
 
-export function planBatch(lines: BatchLine[], cards: KnowledgeCard[], deckId: string): CardDraft[] {
-  const seen = savedLemmas(cards, deckId)
+export function planBatch(
+  lines: BatchLine[],
+  cards: KnowledgeCard[],
+  deckId: string,
+  known: ReadonlySet<string> = new Set(),
+): CardDraft[] {
+  const seen = new Set<string>([...savedLemmas(cards, deckId), ...known])
   const drafts: CardDraft[] = []
   for (const line of lines) {
     line.tokens.forEach((token, index) => {
@@ -292,6 +338,10 @@ export function planBatch(lines: BatchLine[], cards: KnowledgeCard[], deckId: st
 export type UndoEntry = {
   before: KnowledgeCard
   grade: GradeName
+  /** Where the card sat in the session queue before the grade. */
+  index?: number
+  /** Moved to the end of this round. The stored schedule stays as it was. */
+  snooze?: boolean
 }
 
 export type StoredSitting = {
@@ -316,6 +366,7 @@ export function canUndo(cards: KnowledgeCard[], entry: UndoEntry | undefined): b
   if (!entry?.before?.id || !entry.before.fsrs) return false
   const current = cards.find((card) => card.id === entry.before.id)
   if (!current) return false
+  if (entry.snooze) return true
   return (
     current.fsrs.due !== entry.before.fsrs.due ||
     current.fsrs.reps !== entry.before.fsrs.reps ||
@@ -331,5 +382,11 @@ export function liveUndoStack(cards: KnowledgeCard[], entries: UndoEntry[]): Und
 
 export function applyUndo(cards: KnowledgeCard[], entry: UndoEntry): KnowledgeCard[] {
   if (!canUndo(cards, entry)) return cards
+  if (entry.snooze) return cards
   return cards.map((card) => (card.id === entry.before.id ? { ...card, fsrs: entry.before.fsrs } : card))
+}
+
+/** The graded card returns to its earlier queue slot, with the FSRS state from before the grade. */
+export function restoredReview(cards: KnowledgeCard[], entry: UndoEntry): { cards: KnowledgeCard[]; index: number } {
+  return { cards: applyUndo(cards, entry), index: entry.index ?? 0 }
 }

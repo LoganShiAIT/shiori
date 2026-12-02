@@ -1,3 +1,6 @@
+import { GALGAME } from './galgame.ts'
+import { MIMETIC } from './mimetic.ts'
+
 export type LexEntry = {
   lemma: string
   reading: string
@@ -12,7 +15,7 @@ function w(lemma: string, reading: string, pos: string, meaning: string, note?: 
   return { lemma, reading, pos, meanings: [meaning], note, posHint }
 }
 
-export const LEXICON: LexEntry[] = [
+const CORE: LexEntry[] = [
   w('は', 'は', '助词', '提示话题', '先把这件事摆到桌面上，后面再评说。它不一定是动作的主语。'),
   w('が', 'が', '助词', '标示主体或对象', '标出谁在做，或标出刚出现的信息。问「谁」「什么」时，答案常用它。'),
   w('を', 'を', '助词', '标示动作的对象', '动作直接落在这个对象上。'),
@@ -323,6 +326,8 @@ export const LEXICON: LexEntry[] = [
   w('蓮', 'れん', '专有名词', '莲', '这幕里等车的人。'),
   w('葵', 'あおい', '专有名词', '葵', '把伞借出去的人。'),
 ]
+
+export const LEXICON: LexEntry[] = [...CORE, ...GALGAME, ...MIMETIC]
 
 export const DEFAULT_DECK_ID = 'shiori'
 export const DEFAULT_DECK_NAME = '书签'
