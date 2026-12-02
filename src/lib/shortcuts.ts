@@ -8,6 +8,15 @@ export type ShortcutGroup = {
   rows: ShortcutRow[]
 }
 
+/** Wide sheets put 阅读 on the left and 复习 / 全局 on the right. */
+export function shortcutColumns(): { reading: ShortcutGroup[]; rest: ShortcutGroup[] } {
+  const groups = shortcutGroups()
+  return {
+    reading: groups.filter((group) => group.title === '阅读'),
+    rest: groups.filter((group) => group.title !== '阅读'),
+  }
+}
+
 export function shortcutGroups(): ShortcutGroup[] {
   return [
     {

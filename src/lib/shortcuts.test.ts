@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { firstClickableToken, readerKeyAction, stepLine } from './deckActions.ts'
 import { toggleMark } from './reading.ts'
-import { shortcutGroups, shortcutKey } from './shortcuts.ts'
+import { shortcutColumns, shortcutGroups, shortcutKey } from './shortcuts.ts'
 
 describe('reader sentence keys', () => {
   const visible = [0, 2, 4]
@@ -53,5 +53,8 @@ describe('shortcut sheet', () => {
     expect(shortcutGroups()[0]?.rows.some((row) => row.keys.join(' ') === '↑ ↓')).toBe(true)
     const review = shortcutGroups().find((group) => group.title === '复习')
     expect(review?.rows.map((row) => row.keys[0])).toEqual(['Space', '1', 'R', 'Z', 'E', '['])
+    const columns = shortcutColumns()
+    expect(columns.reading.map((group) => group.title)).toEqual(['阅读'])
+    expect(columns.rest.map((group) => group.title)).toEqual(['复习', '全局'])
   })
 })
