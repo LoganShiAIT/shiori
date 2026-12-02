@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { firstClickableToken, readerKeyAction, stepLine } from './deckActions.ts'
+import { firstClickableToken, focusEscape, readerKeyAction, stepLine } from './deckActions.ts'
 import { toggleMark } from './reading.ts'
 import { shortcutColumns, shortcutGroups, shortcutKey } from './shortcuts.ts'
 
@@ -28,6 +28,11 @@ describe('reader sentence keys', () => {
     expect(readerKeyAction('K', false)).toBe('known')
     expect(readerKeyAction('Enter', true)).toBe('none')
     expect(readerKeyAction('Escape', false)).toBe('clear')
+    expect(readerKeyAction('f', false)).toBe('focus')
+    expect(readerKeyAction('F', true)).toBe('focus')
+    expect(focusEscape(true, true)).toBe('clear')
+    expect(focusEscape(false, true)).toBe('exit')
+    expect(focusEscape(false, false)).toBe('none')
   })
 
   it('toggles the bookmark for the current line', () => {
@@ -51,6 +56,7 @@ describe('shortcut sheet', () => {
     const titles = shortcutGroups().map((group) => group.title)
     expect(titles).toEqual(['阅读', '复习', '全局'])
     expect(shortcutGroups()[0]?.rows.some((row) => row.keys.join(' ') === '↑ ↓')).toBe(true)
+    expect(shortcutGroups()[0]?.rows.some((row) => row.keys.join(' ') === 'F')).toBe(true)
     const review = shortcutGroups().find((group) => group.title === '复习')
     expect(review?.rows.map((row) => row.keys[0])).toEqual(['Space', '1', 'R', 'Z', 'E', '['])
     const columns = shortcutColumns()

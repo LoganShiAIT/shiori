@@ -31,7 +31,8 @@ export function shortcutGroups(): ShortcutGroup[] {
         { keys: ['Shift', 'R'], label: '朗读这一句' },
         { keys: ['B'], label: '记下或取消书签' },
         { keys: ['T'], label: '译这句' },
-        { keys: ['Esc'], label: '取消选词' },
+        { keys: ['F'], label: '专注或退出' },
+        { keys: ['Esc'], label: '取消选词，或退出专注' },
       ],
     },
     {

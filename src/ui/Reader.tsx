@@ -15,7 +15,7 @@ import {
   type CardEdits,
   type CardExample,
 } from '../lib/cards.ts'
-import { batchLabel, contentSpots, deckWord, dueHint, firstClickableToken, glossPrimaryLabel, moveSelection, planBatch, READER_HINT, readerKeyAction, savedLemmas, stepLine } from '../lib/deckActions.ts'
+import { batchLabel, contentSpots, deckWord, dueHint, firstClickableToken, focusEscape, glossPrimaryLabel, moveSelection, planBatch, READER_HINT, readerKeyAction, savedLemmas, stepLine } from '../lib/deckActions.ts'
 import { isMasteredLemma, knownButtonLabel, knownLemma, knownLemmas, knownStatusLine } from '../lib/known.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
@@ -220,6 +220,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [readPhase, setReadPhase] = useState<ReadPhase>('idle')
   const [tocOpen, setTocOpen] = useState(false)
   const [revealAll, setRevealAll] = useState(false)
+  const [focus, setFocus] = useState(false)
   const [pins, setPins] = useState(() => loadPins(browserPrefStore()))
   const [lastSentences, setLastSentences] = useState(() => loadLastSentences(browserPrefStore()))
   const readPin = useRef<number | null>(null)
@@ -1228,6 +1229,17 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   }
 
   useEffect(() => {
+    if (!focus) {
+      delete document.documentElement.dataset.focus
+      return
+    }
+    document.documentElement.dataset.focus = 'on'
+    return () => {
+      delete document.documentElement.dataset.focus
+    }
+  }, [focus])
+
+  useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const tag = (event.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
@@ -1268,9 +1280,22 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
         if (activeToken) library.setKnown(activeToken.lemma, !manualKnown)
         return
       }
+      if (action === 'focus') {
+        setFocus((on) => {
+          if (!on) {
+            setVocabOpen(false)
+            setTocOpen(false)
+            setHookOpen(false)
+            setShotOpen(false)
+          }
+          return !on
+        })
+        return
+      }
       if (action === 'clear') {
         if (editingCard) setEditingCard(false)
-        else setSelected(null)
+        else if (focusEscape(selected != null, focus) === 'clear') setSelected(null)
+        else setFocus(false)
         return
       }
       if (action === 'add') {
@@ -1453,7 +1478,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   ) : null
 
   return (
-    <div className={selected || phrase ? 'reader is-looking' : 'reader'}>
+    <div className={['reader', selected || phrase ? 'is-looking' : '', focus ? 'is-focus' : ''].filter(Boolean).join(' ')}>
       <div className="manuscript" data-size={readerSize}>
         <p className="toc-label">原稿</p>
         <div className="toc-tabs">
@@ -1659,6 +1684,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
 
       <article className="script">
         <header>
+          <div className="script-heading">
           {sample || (savedScript && !showEditor && savedScript.title === PASTE_TITLE && pasteName.trim() === '') ? (
             <h1 className="script-title jp" lang="ja">
               {sample ? sample.title : scriptTitleFull(savedScript?.lines ?? [])}
@@ -1680,6 +1706,16 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
               }}
             />
           )}
+          {focus && (
+            <p className="focus-exit">
+              <button type="button" className="text-btn" onClick={() => setFocus(false)}>
+                退出专注
+              </button>
+              <span className="scope-dot">·</span>
+              <span>F</span>
+            </p>
+          )}
+          </div>
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
           {!showEditor && lines.length > 0 && (
             <p className="resume-row">
@@ -1750,6 +1786,19 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
               )}
               <button type="button" className="text-btn" onClick={exportStudyNote}>
                 导出笔记
+              </button>
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  setVocabOpen(false)
+                  setTocOpen(false)
+                  setHookOpen(false)
+                  setShotOpen(false)
+                  setFocus(true)
+                }}
+              >
+                专注
               </button>
             </p>
           )}

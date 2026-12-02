@@ -6,6 +6,7 @@ import {
   createKnowledgeCard,
   isSameCard,
   removeExample,
+  resetCardSchedule,
   selectExample,
   suspendCard,
   unsuspendCard,
@@ -48,6 +49,7 @@ type LibraryApi = {
   removeDeck: (id: string) => Promise<boolean>
   moveCard: (id: string, deckId: string) => void
   setSuspended: (id: string, suspended: boolean) => void
+  resetCard: (id: string) => void
   importBackup: (backup: ShioriBackup) => Promise<void>
   importTsv: (deckId: string, rows: AnkiRow[]) => number
   setSitting: (sitting: StoredSitting | null) => void
@@ -178,6 +180,16 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     const next = suspended ? suspendCard(current) : unsuspendCard(current)
     if (next === current) return
     setCards((prev) => prev.map((card) => (card.id === id ? next : card)))
+    void storeRef.current?.saveCard(next)
+  }, [])
+
+  const resetCard = useCallback((id: string) => {
+    const current = cardsRef.current.find((card) => card.id === id)
+    if (!current) return
+    const next = resetCardSchedule(current, new Date())
+    const cards = cardsRef.current.map((card) => (card.id === id ? next : card))
+    cardsRef.current = cards
+    setCards(cards)
     void storeRef.current?.saveCard(next)
   }, [])
 
@@ -407,6 +419,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeDeck: removeDeckById,
       moveCard: moveCardTo,
       setSuspended,
+      resetCard,
       importBackup: applySnapshot,
       importTsv: importTsvRows,
       setSitting,
@@ -447,6 +460,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       removeDeckById,
       moveCardTo,
       setSuspended,
+      resetCard,
       applySnapshot,
       importTsvRows,
       setSitting,

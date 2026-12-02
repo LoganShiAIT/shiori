@@ -14,6 +14,7 @@ import {
   masteredCardCount,
   listedKnown,
   matchesDeckStatus,
+  sortDeckCards,
 } from './deckFilter.ts'
 
 const now = new Date('2026-04-01T00:00:00.000Z')
@@ -99,6 +100,23 @@ describe('mastered count', () => {
     expect(deckCountLine(3, 1, 0)).toBe('3 张 · 1 张到期')
     expect(deckCountLine(3, 1, 1)).toBe('3 张 · 1 张到期 · 1 张已掌握')
     expect(deckCountLine(2, 0, 1)).toBe('2 张 · 1 张已掌握')
+  })
+})
+
+describe('deck sort', () => {
+  function row(id: string, createdAt: string, fsrs: { state: number; stability: number; lapses: number; reps: number; due: string }) {
+    return { id, createdAt, fsrs }
+  }
+
+  it('orders by due, by newest, and puts forgettable cards ahead of new ones', () => {
+    const fresh = row('new', '2026-04-03T00:00:00.000Z', { state: State.New, stability: 0, lapses: 0, reps: 0, due: '2026-04-03T00:00:00.000Z' })
+    const forgotten = row('slip', '2026-03-01T00:00:00.000Z', { state: State.Review, stability: 1.4, lapses: 3, reps: 5, due: '2026-04-02T00:00:00.000Z' })
+    const shaky = row('young', '2026-03-02T00:00:00.000Z', { state: State.Review, stability: 4, lapses: 1, reps: 3, due: '2026-04-08T00:00:00.000Z' })
+    const settled = row('firm', '2026-02-01T00:00:00.000Z', { state: State.Review, stability: 30, lapses: 0, reps: 12, due: '2026-05-01T00:00:00.000Z' })
+    const list = [settled, fresh, shaky, forgotten]
+    expect(sortDeckCards(list, 'due').map((item) => item.id)).toEqual(['slip', 'new', 'young', 'firm'])
+    expect(sortDeckCards(list, 'added').map((item) => item.id)).toEqual(['new', 'young', 'slip', 'firm'])
+    expect(sortDeckCards(list, 'fragile').map((item) => item.id)).toEqual(['slip', 'young', 'new', 'firm'])
   })
 })
 

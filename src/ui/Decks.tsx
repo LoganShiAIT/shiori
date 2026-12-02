@@ -9,6 +9,10 @@ import {
   DECK_STATUS_LABEL,
   KNOWN_EMPTY,
   cardsInDeckView,
+  DECK_SORT_LABEL,
+  DECK_SORTS,
+  sortDeckCards,
+  type DeckSort,
   deckCountLine,
   deckSourceNames,
   masteredCardCount,
@@ -43,6 +47,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
   const [dupOnly, setDupOnly] = useState(false)
+  const [sort, setSort] = useState<DeckSort>('due')
+  const [resetId, setResetId] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [rename, setRename] = useState('')
@@ -141,7 +147,10 @@ export function Decks({ go }: { go: (to: string) => void }) {
   }
 
   function viewOf(deckId: string) {
-    return cardsInDeckView(library.cards, deckId, query, status, source, now, (card) => manuscriptTitle(card, library.scripts))
+    return sortDeckCards(
+      cardsInDeckView(library.cards, deckId, query, status, source, now, (card) => manuscriptTitle(card, library.scripts)),
+      sort,
+    )
   }
 
   function groupsOf(deckId: string) {
@@ -399,6 +408,21 @@ export function Decks({ go }: { go: (to: string) => void }) {
                   ))}
                 </p>
               )}
+              <p className="ruby-switch">
+                <span>排序</span>
+                {DECK_SORTS.map((item, index) => (
+                  <span key={item}>
+                    {index > 0 && <span className="scope-dot">·</span>}
+                    <button
+                      type="button"
+                      className={sort === item ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setSort(item)}
+                    >
+                      {DECK_SORT_LABEL[item]}
+                    </button>
+                  </span>
+                ))}
+              </p>
             </div>
           </>
         )}
@@ -695,6 +719,35 @@ export function Decks({ go }: { go: (to: string) => void }) {
                           ))}
                         </select>
                       </label>
+                    )}
+                    {resetId === card.id ? (
+                      <span className="reset-confirm">
+                        <button
+                          type="button"
+                          className="text-btn"
+                          onClick={() => {
+                            library.resetCard(card.id)
+                            setResetId(null)
+                          }}
+                        >
+                          确认重置
+                        </button>
+                        <button type="button" className="text-btn" onClick={() => setResetId(null)}>
+                          取消
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          setConfirmCardId(null)
+                          setConfirmMove(null)
+                          setResetId(card.id)
+                        }}
+                      >
+                        重置进度
+                      </button>
                     )}
                     {confirmCardId !== card.id && (
                       <button

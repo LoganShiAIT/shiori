@@ -20,6 +20,7 @@ import {
   nextExampleIndex,
   reviewSentence,
   selectExample,
+  resetCardSchedule,
   suspendCard,
   unsuspendCard,
   withFirstExample,
@@ -280,6 +281,15 @@ describe('suspendCard', () => {
     const back = unsuspendCard(held)
     expect(back.suspended).toBe(false)
     expect(back.fsrs).toBe(graded.fsrs)
+    const noted = { ...graded, note: '窗边的注', meaning: '窗户' }
+    const reset = resetCardSchedule(noted, now)
+    expect(reset.lemma).toBe(noted.lemma)
+    expect(reset.meaning).toBe('窗户')
+    expect(reset.note).toBe('窗边的注')
+    expect(reset.sentence).toBe(noted.sentence)
+    expect(reset.fsrs.reps).toBe(0)
+    expect(reset.fsrs.lapses).toBe(0)
+    expect(reset.fsrs.state).toBe(0)
   })
 })
 

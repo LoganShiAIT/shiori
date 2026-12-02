@@ -47,9 +47,11 @@ export type ReaderKey =
   | 'speak-line'
   | 'bookmark'
   | 'translate'
+  | 'focus'
   | 'none'
 
 export function readerKeyAction(key: string, saved: boolean, shift = false): ReaderKey {
+  if (key === 'f' || key === 'F') return 'focus'
   if (key === 'K') return 'known'
   if (key === 'ArrowLeft' || key === 'j') return 'prev'
   if (key === 'ArrowRight' || key === 'k') return 'next'
@@ -61,6 +63,12 @@ export function readerKeyAction(key: string, saved: boolean, shift = false): Rea
   if (key === 'Enter') return saved ? 'none' : 'add'
   if (key === 'Escape') return 'clear'
   return 'none'
+}
+
+/** Esc clears a selected word before it leaves 专注. */
+export function focusEscape(selected: boolean, focused: boolean): 'clear' | 'exit' | 'none' {
+  if (selected) return 'clear'
+  return focused ? 'exit' : 'none'
 }
 
 /** First token the reader can click. Null when the line is only punctuation. */

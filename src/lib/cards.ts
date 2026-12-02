@@ -233,6 +233,11 @@ export function appendExample(card: KnowledgeCard, example: CardExample): Knowle
   }
 }
 
+/** A fresh schedule. The headword, gloss, sentences, and note stay. */
+export function resetCardSchedule(card: KnowledgeCard, now: Date): KnowledgeCard {
+  return { ...card, fsrs: emptyFsrs(now) }
+}
+
 export function suspendCard(card: KnowledgeCard): KnowledgeCard {
   if (card.suspended) return card
   return { ...card, suspended: true, fsrs: card.fsrs }

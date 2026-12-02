@@ -75,6 +75,49 @@ export function listedKnown(words: readonly string[], query: string): string[] {
   return list.filter((word) => word.toLocaleLowerCase().includes(needle))
 }
 
+export type DeckSort = 'due' | 'added' | 'fragile'
+
+export const DECK_SORTS: DeckSort[] = ['due', 'added', 'fragile']
+
+export const DECK_SORT_LABEL: Record<DeckSort, string> = {
+  due: '到期',
+  added: '最近加入',
+  fragile: '最生疏',
+}
+
+type SortableCard = {
+  createdAt: string
+  fsrs: { due: string; state: number; stability: number; lapses: number; reps: number }
+}
+
+/** Reviewed cards that are still easy to forget come first. New cards follow them. */
+export function fragileBand(card: SortableCard): number {
+  const reviewed = card.fsrs.state !== State.New && card.fsrs.reps > 0
+  if (reviewed && (card.fsrs.lapses > 0 || card.fsrs.stability < 21)) return 0
+  if (!reviewed) return 1
+  return 2
+}
+
+export function sortDeckCards<T extends SortableCard>(cards: readonly T[], sort: DeckSort): T[] {
+  const next = [...cards]
+  if (sort === 'added') {
+    next.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.fsrs.due.localeCompare(b.fsrs.due))
+    return next
+  }
+  if (sort === 'fragile') {
+    next.sort((a, b) => {
+      const band = fragileBand(a) - fragileBand(b)
+      if (band !== 0) return band
+      if (a.fsrs.stability !== b.fsrs.stability) return a.fsrs.stability - b.fsrs.stability
+      if (a.fsrs.lapses !== b.fsrs.lapses) return b.fsrs.lapses - a.fsrs.lapses
+      return a.createdAt.localeCompare(b.createdAt)
+    })
+    return next
+  }
+  next.sort((a, b) => a.fsrs.due.localeCompare(b.fsrs.due) || a.createdAt.localeCompare(b.createdAt))
+  return next
+}
+
 export function cardsInDeckView<
   T extends {
     deckId: string
