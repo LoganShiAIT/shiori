@@ -97,6 +97,7 @@ import {
 import { browserClipboard } from '../lib/ports.ts'
 import { browserSpeech, haltSpeech, readingSpeech, speakText } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
+import { DICT_REMOVE, DICT_STATUS, applyUserReadings, dictionarySaveLabel, entryTerm, preferredGloss } from '../lib/userDict.ts'
 import { lookupToken } from '../lib/dictionary.ts'
 import { morphologyFor } from '../lib/morphology.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -188,8 +189,10 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
   const analyzed = useMemo(() => {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
-    return lines.map((line) => analyzeLine((text) => tokenizer.tokenize(text), lineText(line)))
-  }, [tokenizer, lines])
+    return lines.map((line) =>
+      applyUserReadings(analyzeLine((text) => tokenizer.tokenize(text), lineText(line)), library.userDictionary),
+    )
+  }, [tokenizer, lines, library.userDictionary])
   const scriptKey = sample?.id ?? savedScript?.id ?? null
   const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
   const visibleIndexes = useMemo(() => filterManuscript(lines, find, speaker), [lines, find, speaker])
@@ -421,7 +424,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const activeLine = selected ? lines[selected.line] : undefined
 
   const localExplanation =
-    selected && activeTokens && activeToken ? explainLocally(activeTokens, selected.token) : ''
+    selected && activeTokens && activeToken ? explainLocally(activeTokens, selected.token, library.userDictionary) : ''
 
   useEffect(() => {
     if (aiLoaded.current) return
@@ -663,13 +666,15 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const entry = activeToken
     ? lookupToken(activeToken)
     : undefined
-  const shownReading = entry?.reading || activeToken?.reading || ''
+  const preferred = activeToken ? preferredGloss(activeToken, entry, library.userDictionary) : undefined
+  const userEntry = preferred?.entry
+  const shownReading = preferred?.reading || ''
   const morph =
     activeToken && activeTokens && selected
       ? morphologyFor(activeTokens, selected.token, entry?.lemma === activeToken.lemma ? (entry?.reading ?? '') : '')
       : { lemma: null, lemmaReading: null, conjugation: null, usage: null }
   const selectionKey = selected && activeLine ? `${selected.line}:${selected.token}:${activeLine.text}` : ''
-  const localMeaning = activeToken ? glossLine(activeToken, entry?.meanings) : ''
+  const localMeaning = activeToken ? glossLine(activeToken, preferred?.meanings) : ''
   const shownLabel = aiReady ? 'AI 讲解' : '本地讲解'
   const cardMeaning = prefillMeaning(localMeaning, aiGloss, meaningRef.current)
 
@@ -723,7 +728,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
     const messages = buildExplainMessages({
       surface: activeToken.surface,
       lemma: activeToken.lemma,
-      reading: entry?.reading || activeToken.reading,
+      reading: shownReading || activeToken.reading,
       pos: entry?.pos || posLabel(activeToken.pos, activeToken.posDetail),
       before: context.before,
       current: {
@@ -750,7 +755,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
       cancel = true
       controller.abort()
     }
-  }, [selected, activeToken, activeLine, aiSaved, retell, lines, sample?.id, savedScript?.id, localMeaning, entry])
+  }, [selected, activeToken, activeLine, aiSaved, retell, lines, sample?.id, savedScript?.id, localMeaning, entry, shownReading])
   const saved = useMemo(() => savedLemmas(library.cards, activeDeckId), [library.cards, activeDeckId])
   const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
   const batch = useMemo(
@@ -790,6 +795,17 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const lineExamples = savedCard ? listedExamples(savedCard) : []
   const sentenceLabel = exampleLabel(lineExamples, activeLine?.text ?? '')
   const lineStored = sentenceLabel === '已收入此句'
+  const dictFormOpen = Boolean(activeToken && (!wordSaved || editingCard))
+
+  function rememberWord(reading: string, meaning: string) {
+    if (!activeToken) return
+    library.saveUserEntry({ term: userEntry?.term || entryTerm(activeToken), reading, meaning })
+  }
+
+  function forgetWord() {
+    if (!userEntry) return
+    library.removeUserEntry(userEntry.term)
+  }
 
   function chooseDeck(next: string) {
     const id = addDeckId(next, library.decks)
@@ -1302,14 +1318,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 </h2>
                 <SpeakButton text={readingSpeech(shownReading, activeToken.lemma)} label="朗读" />
               </div>
-              {entry?.reading && entry.reading !== activeToken.lemma && (
+              {shownReading && shownReading !== activeToken.lemma && (
                 <p className="reading kana" lang="ja">
-                  {entry.reading}
-                </p>
-              )}
-              {!entry && activeToken.reading && activeToken.reading !== activeToken.lemma && (
-                <p className="reading kana" lang="ja">
-                  {activeToken.reading}
+                  {shownReading}
                 </p>
               )}
               <p className="pos-line">{entry?.pos || posLabel(activeToken.pos, activeToken.posDetail)}</p>
@@ -1344,7 +1355,24 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   {morph.usage}
                 </p>
               )}
-              <p className="meaning">{glossLine(activeToken, entry?.meanings)}</p>
+              <p className="meaning">{glossLine(activeToken, preferred?.meanings)}</p>
+              {userEntry && <p className="known-note">{DICT_STATUS}</p>}
+              {activeToken && !dictFormOpen && (
+                <p className="known-row dict-actions">
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => rememberWord(shownReading, userEntry?.meaning || localMeaning)}
+                  >
+                    {dictionarySaveLabel(Boolean(userEntry))}
+                  </button>
+                  {userEntry && (
+                    <button type="button" className="text-btn" onClick={forgetWord}>
+                      {DICT_REMOVE}
+                    </button>
+                  )}
+                </p>
+              )}
               <p className="known-row">
                 <button type="button" className="text-btn" onClick={() => library.setKnown(activeToken.lemma, !manualKnown)}>
                   {knownButtonLabel(manualKnown)}
@@ -1439,8 +1467,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   card={prefillNewWord({
                     tokenReading: activeToken.reading,
                     lexiconReading: entry?.reading,
-                    dictionaryReading: activeToken.surface !== activeToken.lemma ? entry?.reading : undefined,
-                    lexiconMeanings: cardMeaning ? [cardMeaning] : entry?.meanings,
+                    dictionaryReading: userEntry?.reading
+                      ? userEntry.reading
+                      : activeToken.surface !== activeToken.lemma
+                        ? entry?.reading
+                        : undefined,
+                    lexiconMeanings: userEntry?.meaning ? [userEntry.meaning] : cardMeaning ? [cardMeaning] : entry?.meanings,
                     localExplanation,
                   })}
                   submitLabel="加入卡片"
@@ -1452,6 +1484,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                     setPendingFields(fields)
                   }}
                   onCancel={() => undefined}
+                  dict={{ saved: Boolean(userEntry), onSave: ({ reading, meaning }) => rememberWord(reading, meaning), onRemove: forgetWord }}
                   extraLabel={sentenceLabel}
                   onExtra={(edits) => void collectLine(edits)}
                 />
@@ -1475,6 +1508,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                     setEditingCard(false)
                   }}
                   onCancel={() => setEditingCard(false)}
+                  dict={{ saved: Boolean(userEntry), onSave: ({ reading, meaning }) => rememberWord(reading, meaning), onRemove: forgetWord }}
                 />
               )}
               {wordSaved && savedCard && !editingCard && (

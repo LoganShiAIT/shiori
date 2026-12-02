@@ -94,6 +94,7 @@ describe('backup', () => {
         ],
         prefs: defaultPrefs(),
         knownWords: [],
+        userDictionary: [],
       },
     )
     const kept = merged.cards.find((item) => item.lemma === '手紙')
@@ -114,6 +115,7 @@ describe('backup', () => {
         scripts: [],
         prefs: { ...defaultPrefs(), chosenDeckId: 'trip' },
         knownWords: [],
+        userDictionary: [],
       },
     )
     expect(restored.prefs.chosenDeckId).toBe('trip')

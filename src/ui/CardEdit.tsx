@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { editKeyAction, type CardEdits } from '../lib/cards.ts'
+import { DICT_REMOVE, dictionarySaveLabel } from '../lib/userDict.ts'
 
 export function CardEdit({
   card,
@@ -11,6 +12,7 @@ export function CardEdit({
   ink = false,
   extraLabel,
   onExtra,
+  dict,
 }: {
   card: { reading: string; meaning: string; note?: string }
   onSave: (edits: CardEdits) => void
@@ -21,6 +23,11 @@ export function CardEdit({
   ink?: boolean
   extraLabel?: string
   onExtra?: (edits: CardEdits) => void
+  dict?: {
+    saved: boolean
+    onSave: (edits: { reading: string; meaning: string }) => void
+    onRemove: () => void
+  }
 }) {
   const [reading, setReading] = useState(card.reading)
   const [meaning, setMeaning] = useState(card.meaning)
@@ -77,6 +84,18 @@ export function CardEdit({
           onChange={(event) => setMeaning(event.target.value)}
         />
       </label>
+      {dict && (
+        <p className="known-row dict-actions">
+          <button type="button" className="text-btn" onClick={() => dict.onSave({ reading, meaning })}>
+            {dictionarySaveLabel(dict.saved)}
+          </button>
+          {dict.saved && (
+            <button type="button" className="text-btn" onClick={dict.onRemove}>
+              {DICT_REMOVE}
+            </button>
+          )}
+        </p>
+      )}
       <label>
         笔记
         <textarea

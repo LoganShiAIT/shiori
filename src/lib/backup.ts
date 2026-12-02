@@ -1,5 +1,6 @@
 import type { KnowledgeCard } from './cards.ts'
 import { normalizeKnownList } from './known.ts'
+import { mergeUserDictionary, normalizeUserDictionary, type UserDictEntry } from './userDict.ts'
 import type { StoredFsrs } from './schedule.ts'
 import type { Deck, ShioriPrefs } from './db.ts'
 import type { StoredScript } from './paste.ts'
@@ -12,6 +13,7 @@ export type ShioriBackup = {
   scripts: StoredScript[]
   prefs: ShioriPrefs
   knownWords: string[]
+  userDictionary: UserDictEntry[]
 }
 
 export type LibrarySnapshot = {
@@ -20,6 +22,7 @@ export type LibrarySnapshot = {
   scripts: StoredScript[]
   prefs: ShioriPrefs
   knownWords: string[]
+  userDictionary?: UserDictEntry[]
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -31,6 +34,7 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     scripts: snapshot.scripts,
     prefs: snapshot.prefs,
     knownWords: normalizeKnownList(snapshot.knownWords),
+    userDictionary: normalizeUserDictionary(snapshot.userDictionary),
   }
 }
 
@@ -58,6 +62,7 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       scripts: Array.isArray(record.scripts) ? record.scripts : [],
       prefs: record.prefs ?? ({} as ShioriPrefs),
       knownWords: normalizeKnownList(record.knownWords),
+      userDictionary: normalizeUserDictionary(record.userDictionary),
     },
   }
 }
@@ -130,5 +135,6 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     scripts,
     prefs: { ...current.prefs, chosenDeckId },
     knownWords: normalizeKnownList([...(current.knownWords ?? []), ...(incoming.knownWords ?? [])]),
+    userDictionary: mergeUserDictionary(current.userDictionary ?? [], incoming.userDictionary ?? []),
   }
 }

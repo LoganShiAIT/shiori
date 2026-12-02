@@ -1273,6 +1273,22 @@ button {
   padding: 0;
 }
 
+.dict-actions {
+  gap: 14px;
+}
+
+.dict-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.dict-meaning {
+  color: var(--brown);
+}
+
 .deck-search .quiet-input {
   flex: 1;
   min-width: 0;

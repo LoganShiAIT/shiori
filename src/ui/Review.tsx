@@ -55,6 +55,7 @@ import {
   type SpeechPrefs,
 } from '../lib/reviewPrefs.ts'
 import { analyzeLine, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
+import { applyUserReadings, type UserDictEntry } from '../lib/userDict.ts'
 import { useLibrary } from '../state/library.tsx'
 import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
@@ -576,6 +577,7 @@ export function Review({ go }: { go: (to: string) => void }) {
             furigana={library.furigana}
             saved={savedLemmas(library.cards, current.deckId)}
             known={known}
+            userDictionary={library.userDictionary}
             front={speechPrefs.front}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
@@ -630,6 +632,7 @@ function CardFace({
   furigana,
   saved,
   known,
+  userDictionary = [],
   front,
   tokenizer,
   onReveal,
@@ -646,6 +649,7 @@ function CardFace({
   furigana: 'all' | 'new' | 'off'
   saved: ReadonlySet<string>
   known: ReadonlySet<string>
+  userDictionary?: readonly UserDictEntry[]
   front: ReviewFront
   tokenizer: TokenizerLike | null
   onReveal: () => void
@@ -659,7 +663,9 @@ function CardFace({
   const sentence = reviewSentence(card)
   const contextFront = shownFront(front, sentence) === 'context' && !revealed
   const plan = facePlan(mode, revealed)
-  const tokens: AnalyzedToken[] = tokenizer ? analyzeLine((text) => tokenizer.tokenize(text), sentence) : []
+  const tokens: AnalyzedToken[] = tokenizer
+    ? applyUserReadings(analyzeLine((text) => tokenizer.tokenize(text), sentence), userDictionary)
+    : []
   const meta = sourceLine(manuscriptTitle(card, scripts), card.speaker)
   const span = card.kind === 'word' ? clozeSpan(sentence, { lemma: card.lemma, surface: card.surface }) : null
   const cloze = span && <PhraseText text={sentence} blank={span} />

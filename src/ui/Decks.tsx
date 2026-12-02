@@ -18,6 +18,7 @@ import { canRemoveDeck, cardMovePrompt, deckPageMode, deckRemovePrompt, moveTarg
 import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
+import { DICT_EMPTY, DICT_REMOVE, listedUserDict, userDictLabel } from '../lib/userDict.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
 
@@ -41,6 +42,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [status, setStatus] = useState<DeckStatus>('all')
   const [source, setSource] = useState<string | null>(null)
   const [knownOpen, setKnownOpen] = useState(false)
+  const [dictOpen, setDictOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [confirmCardId, setConfirmCardId] = useState<string | null>(null)
   const [confirmMove, setConfirmMove] = useState<{ cardId: string; deckId: string } | null>(null)
@@ -86,6 +88,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
           chosenDeckId: library.chosenDeckId,
         },
         knownWords: library.knownWords,
+        userDictionary: library.userDictionary,
       },
       new Date(),
     )
@@ -195,6 +198,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const anyVisible = library.decks.some((deck) => viewOf(deck.id).length > 0)
   const miss = narrowed && library.cards.length > 0 && !anyVisible ? '没有找到。' : null
   const knownList = listedKnown(library.knownWords, query)
+  const dictList = listedUserDict(library.userDictionary, query)
 
   return (
     <section className="deck-page">
@@ -592,6 +596,37 @@ export function Decks({ go }: { go: (to: string) => void }) {
                 </span>
                 <button type="button" className="text-btn" onClick={() => library.setKnown(word, false)}>
                   取消已熟
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="known-shelf">
+        <button type="button" className="text-btn" aria-expanded={dictOpen} onClick={() => setDictOpen((open) => !open)}>
+          {userDictLabel(library.userDictionary.length)}
+        </button>
+        {dictOpen && dictList.length === 0 && (
+          <p className="note-line">{library.userDictionary.length === 0 ? DICT_EMPTY : '没有找到。'}</p>
+        )}
+        {dictOpen && dictList.length > 0 && (
+          <ul className="known-list">
+            {dictList.map((entry) => (
+              <li key={entry.term}>
+                <span className="dict-main">
+                  <span className="jp" lang="ja">
+                    {entry.term}
+                  </span>
+                  {entry.reading && (
+                    <span className="kana" lang="ja">
+                      {entry.reading}
+                    </span>
+                  )}
+                  {entry.meaning && <span className="dict-meaning">{entry.meaning}</span>}
+                </span>
+                <button type="button" className="text-btn" onClick={() => library.removeUserEntry(entry.term)}>
+                  {DICT_REMOVE}
                 </button>
               </li>
             ))}

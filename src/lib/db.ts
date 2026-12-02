@@ -6,6 +6,7 @@ import type { StoredScript } from './paste.ts'
 import { normalizeFurigana, DEFAULT_FURIGANA, type FuriganaMode } from './furiganaMode.ts'
 import { normalizeKnownList } from './known.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from './study.ts'
+import { normalizeUserDictionary, type UserDictEntry } from './userDict.ts'
 
 export type Deck = {
   id: string
@@ -44,6 +45,10 @@ type ShioriSchema = {
     key: string
     value: { id: 'main'; lemmas: string[] }
   }
+  userdict: {
+    key: string
+    value: { id: 'main'; entries: UserDictEntry[] }
+  }
 }
 
 export function normalizeChosenDeckId(value: unknown): string {
@@ -74,7 +79,14 @@ export function normalizeStudyMode(value: unknown): StudyMode {
 }
 
 export interface CardStore {
-  load(): Promise<{ decks: Deck[]; cards: KnowledgeCard[]; prefs: ShioriPrefs; scripts: StoredScript[]; knownWords: string[] }>
+  load(): Promise<{
+    decks: Deck[]
+    cards: KnowledgeCard[]
+    prefs: ShioriPrefs
+    scripts: StoredScript[]
+    knownWords: string[]
+    userDictionary: UserDictEntry[]
+  }>
   saveDeck(deck: Deck): Promise<void>
   deleteDeck(id: string): Promise<void>
   saveCard(card: KnowledgeCard): Promise<void>
@@ -83,6 +95,7 @@ export interface CardStore {
   saveScript(script: StoredScript): Promise<void>
   deleteScript(id: string): Promise<void>
   saveKnown(lemmas: readonly string[]): Promise<void>
+  saveUserDictionary(entries: readonly UserDictEntry[]): Promise<void>
 }
 
 export function defaultDeck(now = new Date()): Deck {
@@ -95,10 +108,18 @@ export function memoryStore(seed = true): CardStore {
   const scripts = new Map<string, StoredScript>()
   let prefs = defaultPrefs()
   let knownWords: string[] = []
+  let userDictionary: UserDictEntry[] = []
   if (seed) decks.set(DEFAULT_DECK_ID, defaultDeck())
   return {
     async load() {
-      return { decks: [...decks.values()], cards: [...cards.values()], prefs, scripts: [...scripts.values()], knownWords }
+      return {
+        decks: [...decks.values()],
+        cards: [...cards.values()],
+        prefs,
+        scripts: [...scripts.values()],
+        knownWords,
+        userDictionary,
+      }
     },
     async saveDeck(deck) {
       decks.set(deck.id, deck)
@@ -130,6 +151,9 @@ export function memoryStore(seed = true): CardStore {
     async saveKnown(lemmas) {
       knownWords = normalizeKnownList(lemmas)
     },
+    async saveUserDictionary(entries) {
+      userDictionary = normalizeUserDictionary(entries)
+    },
   }
 }
 
@@ -145,7 +169,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
     return { store: memoryStore(), persistent: false }
   }
   try {
-    const db = await openDB<ShioriSchema>('shiori', 4, {
+    const db = await openDB<ShioriSchema>('shiori', 5, {
       upgrade(database, oldVersion) {
         if (oldVersion < 1) {
           database.createObjectStore('decks', { keyPath: 'id' })
@@ -155,17 +179,19 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
         if (oldVersion < 2) database.createObjectStore('prefs', { keyPath: 'id' })
         if (oldVersion < 3) database.createObjectStore('scripts', { keyPath: 'id' })
         if (oldVersion < 4) database.createObjectStore('known', { keyPath: 'id' })
+        if (oldVersion < 5) database.createObjectStore('userdict', { keyPath: 'id' })
       },
     })
     await ensureDeck(db)
     const store: CardStore = {
       async load() {
-        const [decks, cards, stored, scripts, known] = await Promise.all([
+        const [decks, cards, stored, scripts, known, userdict] = await Promise.all([
           db.getAll('decks'),
           db.getAll('cards'),
           db.get('prefs', 'main'),
           db.getAll('scripts'),
           db.get('known', 'main'),
+          db.get('userdict', 'main'),
         ])
         const prefs = stored
           ? {
@@ -177,7 +203,14 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
               chosenDeckId: normalizeChosenDeckId(stored.chosenDeckId),
             }
           : defaultPrefs()
-        return { decks, cards, prefs, scripts, knownWords: normalizeKnownList(known?.lemmas) }
+        return {
+          decks,
+          cards,
+          prefs,
+          scripts,
+          knownWords: normalizeKnownList(known?.lemmas),
+          userDictionary: normalizeUserDictionary(userdict?.entries),
+        }
       },
       async saveDeck(deck) {
         await db.put('decks', deck)
@@ -208,6 +241,9 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
       },
       async saveKnown(lemmas) {
         await db.put('known', { id: 'main', lemmas: normalizeKnownList(lemmas) })
+      },
+      async saveUserDictionary(entries) {
+        await db.put('userdict', { id: 'main', entries: normalizeUserDictionary(entries) })
       },
     }
     return { store, persistent: true }
