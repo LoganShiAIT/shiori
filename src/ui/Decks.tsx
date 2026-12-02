@@ -22,6 +22,7 @@ import { loadMarks, mergeMarks, saveMarks } from '../lib/reading.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import { DICT_EMPTY, DICT_REMOVE, dictImportNote, listedUserDict, mergeDictRows, parseDictTsv, userDictLabel, userDictTsv } from '../lib/userDict.ts'
 import { batchLabel, batchRemoveConfirm, pruneBatch, withBatchId } from '../lib/deckBatch.ts'
+import { DUPLICATE_MERGED, DUPLICATE_MERGE, duplicateGroups, duplicateLabel, mergePlan } from '../lib/duplicates.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
 
@@ -31,6 +32,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
   const [naming, setNaming] = useState(false)
   const [name, setName] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
+  const [dupOnly, setDupOnly] = useState(false)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
   const [rename, setRename] = useState('')
@@ -128,6 +130,20 @@ export function Decks({ go }: { go: (to: string) => void }) {
     return cardsInDeckView(library.cards, deckId, query, status, source, now, (card) => manuscriptTitle(card, library.scripts))
   }
 
+  function groupsOf(deckId: string) {
+    return duplicateGroups(library.cards, deckId)
+  }
+
+  function mergeGroup(deckId: string, keyId: string) {
+    const group = groupsOf(deckId).find((item) => item[0]?.id === keyId)
+    if (!group) return
+    const plan = mergePlan(group)
+    if (!plan) return
+    library.updateCard(plan.keepId, { reading: plan.reading, meaning: plan.meaning, note: plan.note })
+    for (const id of plan.dropIds) library.removeCard(id)
+    setNotice(DUPLICATE_MERGED)
+  }
+
   function exportDeck(deck: Deck) {
     const rows = viewOf(deck.id).map((card) => ({
         lemma: card.lemma,
@@ -212,6 +228,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
 
   if (!library.ready) return <p className="loading">正在打开书签</p>
 
+  const dupCount = library.decks.reduce((sum, deck) => sum + groupsOf(deck.id).length, 0)
   const sources = deckSourceNames(library.cards.map((card) => manuscriptTitle(card, library.scripts)))
   const narrowed = Boolean(query.trim() || source || status !== 'all')
   const anyVisible = library.decks.some((deck) => viewOf(deck.id).length > 0)
@@ -336,6 +353,18 @@ export function Decks({ go }: { go: (to: string) => void }) {
                     </button>
                   </span>
                 ))}
+                {dupCount > 0 && (
+                  <>
+                    <span className="scope-dot">·</span>
+                    <button
+                      type="button"
+                      className={dupOnly ? 'scope-btn is-active' : 'scope-btn'}
+                      onClick={() => setDupOnly((value) => !value)}
+                    >
+                      {duplicateLabel(dupCount)}
+                    </button>
+                  </>
+                )}
               </p>
               {sources.length >= 2 && (
                 <p className="ruby-switch">
@@ -468,8 +497,16 @@ export function Decks({ go }: { go: (to: string) => void }) {
       )}
 
       {library.decks.map((deck) => {
-        const cards = viewOf(deck.id)
-        if (narrowed && cards.length === 0) return null
+        const groups = groupsOf(deck.id)
+        const cards = dupOnly
+          ? groups.flatMap((group) =>
+              group.flatMap((item) => {
+                const card = library.cards.find((entry) => entry.id === item.id)
+                return card ? [card] : []
+              }),
+            )
+          : viewOf(deck.id)
+        if ((dupOnly || narrowed) && cards.length === 0) return null
         const href = reviewHref(deck.id, cards, query, narrowed)
         const due = cards.filter((card) => isSchedulableDue(card, now)).length
         return (
@@ -570,8 +607,17 @@ export function Decks({ go }: { go: (to: string) => void }) {
             {cards.map((card) => {
               const open = openId === card.id
               const finding = deckRowFinding(card, library.scripts)
+              const head = groups.find((group) => group[0]?.id === card.id)
               return (
-                <div key={card.id} className={batching ? 'row is-batch' : 'row'}>
+                <div key={card.id}>
+                {dupOnly && head && (
+                  <p className="note-line dup-merge">
+                    <button type="button" className="text-btn" onClick={() => mergeGroup(deck.id, card.id)}>
+                      {DUPLICATE_MERGE}
+                    </button>
+                  </p>
+                )}
+                <div className={batching ? 'row is-batch' : 'row'}>
                   {batching && (
                     <input
                       className="row-check"
@@ -705,6 +751,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                       </p>
                     </div>
                   )}
+                </div>
                 </div>
               )
             })}

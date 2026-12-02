@@ -1424,6 +1424,30 @@ button {
   color: var(--brown);
 }
 
+.phrase-field {
+  display: block;
+  margin-top: 16px;
+}
+
+.phrase-field span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: var(--brown);
+}
+
+.phrase-field .quiet-input {
+  width: 100%;
+}
+
+.phrase-save {
+  margin-top: 22px;
+}
+
+.dup-merge {
+  margin: 18px 0 0;
+}
+
 .card-usage {
   margin: 12px 0 0;
   font-size: 13px;

@@ -34,6 +34,7 @@ import {
 import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from '../lib/occurrences.ts'
 import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
 import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
+import { phraseSlice } from '../lib/phrase.ts'
 import {
   advanceRead,
   audibleIndexes,
@@ -203,6 +204,13 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
   const [markUnknown, setMarkUnknown] = useState(() => loadMarkUnknown(browserPrefStore()))
+  const [phrase, setPhrase] = useState<{ line: number; text: string; reading: string } | null>(null)
+  const [phraseReading, setPhraseReading] = useState('')
+  const [phraseMeaning, setPhraseMeaning] = useState('')
+  const [phraseNote, setPhraseNote] = useState('')
+  const [phraseAi, setPhraseAi] = useState<string | null>(null)
+  const [phraseAiNote, setPhraseAiNote] = useState<string | null>(null)
+  const suppressTokenClick = useRef(false)
   const linesBox = useRef<HTMLDivElement>(null)
   const [renaming, setRenaming] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
@@ -294,7 +302,42 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   }
 
   function selectToken(line: number, token: number) {
+    if (suppressTokenClick.current) {
+      suppressTokenClick.current = false
+      return
+    }
+    setPhrase(null)
     setSelected({ line, token })
+  }
+
+  function capturePhrase() {
+    const selection = window.getSelection()
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) return
+    const range = selection.getRangeAt(0)
+    const startNode = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
+    const endNode = range.endContainer instanceof Element ? range.endContainer : range.endContainer.parentElement
+    const line = startNode?.closest<HTMLElement>('[data-line]')
+    if (!line || line !== endNode?.closest('[data-line]')) return
+    const ruby = line.querySelector('.ruby-line')
+    if (!ruby || !ruby.contains(range.startContainer) || !ruby.contains(range.endContainer)) return
+    const index = Number(line.dataset.line)
+    const tokens = analyzed[index] ?? []
+    const fragment = range.cloneContents()
+    fragment.querySelectorAll('rt').forEach((node) => node.remove())
+    const picked = (fragment.textContent ?? '').replace(/\s+/g, '').normalize('NFC')
+    const plain = tokens.map((token) => token.surface).join('')
+    const at = plain.indexOf(picked)
+    if (!picked || at < 0) return
+    const slice = phraseSlice(tokens, at, at + picked.length)
+    if (!slice) return
+    suppressTokenClick.current = true
+    setSelected(null)
+    setPhrase({ line: index, text: slice.text, reading: slice.reading })
+    setPhraseReading(slice.reading)
+    setPhraseMeaning('')
+    setPhraseNote('')
+    setPhraseAi(null)
+    setPhraseAiNote(null)
   }
 
   function resume(line: number) {
@@ -838,6 +881,84 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     setEditingCard(false)
   }
 
+  async function savePhrase() {
+    if (!phrase) return
+    const line = lines[phrase.line]
+    const tokens = analyzed[phrase.line] ?? []
+    if (!line) return
+    const scriptTitle = currentScriptTitle()
+    const speaker = line.type === 'speech' ? line.speaker : ''
+    const draft = withFirstExample(
+      withNewWordFields(
+        {
+          deckId: activeDeckId,
+          kind: 'word',
+          lemma: phrase.text,
+          reading: phraseReading.trim() || phrase.reading,
+          surface: phrase.text,
+          meaning: phraseMeaning.trim(),
+          sentence: line.text,
+          sentenceReading: tokens.length > 0 ? sentenceReading(tokens) : '',
+          speaker,
+          scriptTitle,
+          scriptId: sample?.id ?? savedScript?.id,
+          lineIndex: phrase.line,
+          explanation: phraseAi ?? '',
+        },
+        { reading: phraseReading, meaning: phraseMeaning, note: phraseNote },
+      ),
+    )
+    const result = await library.addCard(draft)
+    setBatchNote(result === 'added' ? '已收入' : '这张已经在了')
+    if (result === 'added') setPhrase(null)
+  }
+
+  function explainPhrase() {
+    if (!phrase) return
+    const line = lines[phrase.line]
+    if (!line) return
+    const saved = loadAiSettings(browserStore())
+    const settings = resolveAiSettings(saved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    })
+    if (!settings) {
+      setPhraseAi(null)
+      setPhraseAiNote('先在「AI 接口」里配好模型。')
+      return
+    }
+    setPhraseAiNote('正在讲解…')
+    const context = dialogueContext(
+      lines.map((item) => ({ speaker: item.type === 'speech' ? item.speaker : '', text: item.text })),
+      phrase.line,
+    )
+    const messages = buildExplainMessages({
+      surface: phrase.text,
+      lemma: phrase.text,
+      reading: phraseReading || phrase.reading,
+      pos: '短语',
+      before: context.before,
+      current: context.current,
+      after: context.after,
+    })
+    void completeChat(settings, messages).then((result) => {
+      if (!result.ok || !result.content) {
+        setPhraseAi(null)
+        setPhraseAiNote(result.ok ? '没有读到讲解。' : result.message)
+        return
+      }
+      const parsed = parseAiExplanation(result.content)
+      const text =
+        parsed.kind === 'sections'
+          ? [parsed.sections.gloss, parsed.sections.sense, parsed.sections.grammar].filter(Boolean).join('\n')
+          : parsed.text
+      setPhraseAi(text || null)
+      setPhraseAiNote(text ? null : '没有读到讲解。')
+      if (text && !phraseMeaning.trim()) setPhraseMeaning(parsed.kind === 'sections' ? parsed.sections.gloss : text)
+    })
+  }
+
   const entry = activeToken
     ? lookupToken(activeToken)
     : undefined
@@ -1234,7 +1355,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   ) : null
 
   return (
-    <div className={selected ? 'reader is-looking' : 'reader'}>
+    <div className={selected || phrase ? 'reader is-looking' : 'reader'}>
       <div className="manuscript" data-size={readerSize}>
         <p className="toc-label">原稿</p>
         <div className="toc-tabs">
@@ -1738,6 +1859,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
             data-writing={writingModeAttribute(writing)}
             data-size={readerSize}
             ref={linesBox}
+            onMouseUp={capturePhrase}
           >
           {lines.map((line, index) => {
             if (!visibleSet.has(index)) return null
@@ -1848,7 +1970,70 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
 
       <aside className="gloss-wrap">
         <div className="gloss">
-          {activeToken && activeLine ? (
+          {phrase && lines[phrase.line] ? (
+            <>
+              <div className="kicker-row">
+                <p className="kicker">所选短语</p>
+                <button type="button" className="text-btn gloss-close" onClick={() => setPhrase(null)}>
+                  收起
+                </button>
+              </div>
+              <div className="headword">
+                <h2 className="lemma jp" lang="ja">
+                  {phrase.text}
+                </h2>
+                <SpeakButton text={readingSpeech(phraseReading || phrase.reading, phrase.text)} label="朗读" />
+              </div>
+              <label className="phrase-field">
+                <span>读音</span>
+                <input
+                  className="quiet-input"
+                  lang="ja"
+                  value={phraseReading}
+                  onChange={(event) => setPhraseReading(event.target.value)}
+                />
+              </label>
+              <label className="phrase-field">
+                <span>释义</span>
+                <input className="quiet-input" value={phraseMeaning} onChange={(event) => setPhraseMeaning(event.target.value)} />
+              </label>
+              <label className="phrase-field">
+                <span>笔记</span>
+                <input className="quiet-input" value={phraseNote} onChange={(event) => setPhraseNote(event.target.value)} />
+              </label>
+              <p className="quote jp" lang="ja">
+                <PhraseText text={lines[phrase.line]?.text ?? ''} />
+              </p>
+              <p className="gloss-speak">
+                <SpeakButton
+                  text={
+                    analyzed[phrase.line] && analyzed[phrase.line].length > 0
+                      ? sentenceReading(analyzed[phrase.line])
+                      : (lines[phrase.line]?.text ?? '')
+                  }
+                  label="读这句"
+                />
+                <button type="button" className="text-btn" onClick={() => toggleLineTranslation(phrase.line)}>
+                  {translateButtonLabel(
+                    translationOf(phrase.line, lines[phrase.line]?.text ?? '')?.text &&
+                      !translationOf(phrase.line, lines[phrase.line]?.text ?? '')?.error
+                      ? translationOf(phrase.line, lines[phrase.line]?.text ?? '')?.hidden
+                        ? 'hidden'
+                        : 'shown'
+                      : 'idle',
+                  )}
+                </button>
+                <button type="button" className="text-btn" onClick={explainPhrase}>
+                  AI 讲解
+                </button>
+              </p>
+              {phraseAiNote && <p className="ai-note">{phraseAiNote}</p>}
+              {phraseAi && <p className="meaning">{phraseAi}</p>}
+              <button type="button" className="action is-ink phrase-save" onClick={() => void savePhrase()}>
+                收为短语卡片
+              </button>
+            </>
+          ) : activeToken && activeLine ? (
             <>
               <div className="kicker-row">
                 <p className="kicker">{shownLabel}</p>
