@@ -35,12 +35,13 @@ import {
   reviewSpeechControls,
   reviewPhase,
   sessionEndActions,
+  sessionRecapLine,
   STUDY_MODE_LABEL,
   STUDY_MODES,
   type SessionTally,
   type StudyMode,
 } from '../lib/study.ts'
-import { dropHardCard, hardRecapCopy, noteHardCard } from '../lib/hardRecap.ts'
+import { dropHardCard, hardRecapCopy, hardWordRows, noteHardCard } from '../lib/hardRecap.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
 import { DEFAULT_VOICE_LABEL, listJapaneseVoices, loadVoiceURI, saveVoiceURI, type VoiceOption } from '../lib/voice.ts'
@@ -440,6 +441,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const lastUndo = undoStack[undoStack.length - 1]
   const undoReady = canUndo(library.cards, lastUndo) && undoInView(lastUndo, pool)
   const endActions = sessionEndActions(undoReady)
+  const hardWords = hardWordRows(hardIds, library.cards)
 
   return (
     <section className="review">
@@ -705,10 +707,37 @@ export function Review({ go }: { go: (to: string) => void }) {
         <div className="empty-stage session-end">
           <p className="kicker">这一遍</p>
           <h1 className="empty-title">看完了</h1>
-          <p className="session-count">{tally.reviewed}</p>
-          <p className="session-split">
-            重来 {tally.again} · 困难 {tally.hard} · 一般 {tally.good} · 容易 {tally.easy}
-          </p>
+          <p className="session-recap">{sessionRecapLine(tally)}</p>
+          {hardWords.length > 0 && (
+            <ul className="recap-words">
+              {hardWords.map((word) => {
+                const jump = readerJumpFor(word, catalog)
+                const face = (
+                  <>
+                    <span className="jp" lang="ja">
+                      {word.surface || word.lemma}
+                    </span>
+                    {word.reading && (
+                      <span className="kana" lang="ja">
+                        {word.reading}
+                      </span>
+                    )}
+                  </>
+                )
+                return (
+                  <li key={word.id}>
+                    {jump ? (
+                      <button type="button" className="recap-word" onClick={() => go(readerHref(jump))}>
+                        {face}
+                      </button>
+                    ) : (
+                      <span className="recap-word">{face}</span>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
           <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '书签里没有更后面的安排。'}</p>
           {hardRecapCopy(hardIds.length) && (
             <p className="hard-recap">

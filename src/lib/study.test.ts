@@ -10,6 +10,7 @@ import {
   listeningFace,
   reviewSpeechControls,
   reviewPhase,
+  sessionRecapLine,
   sessionEndActions,
   emptyDueCopy,
   soonestDue,
@@ -118,6 +119,14 @@ describe('study modes', () => {
       expect(next.fsrs.lapses).toBe(1)
       expect(next.id).toBe(graded.id)
     }
+  })
+})
+
+describe('session recap', () => {
+  it('writes one quiet line for the round', () => {
+    expect(sessionRecapLine({ reviewed: 4, again: 1, hard: 1, good: 2, easy: 0 })).toBe(
+      '本轮复习 4 张 · 重来 1 · 困难 1 · 一般 2 · 容易 0',
+    )
   })
 })
 

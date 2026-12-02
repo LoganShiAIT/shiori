@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from './occurrences.ts'
+import {
+  elsewhereLabel,
+  elsewhereMoreLabel,
+  otherManuscriptLabel,
+  otherManuscriptMoreLabel,
+  otherManuscripts,
+  otherOccurrences,
+  sentenceDigest,
+  visibleOccurrences,
+} from './occurrences.ts'
 
 const lines = [
   { speaker: '小春', text: '私は食べる。' },
@@ -35,5 +44,56 @@ describe('other occurrences in the manuscript', () => {
     )
     expect(visibleOccurrences(many, false)).toHaveLength(3)
     expect(visibleOccurrences(many, true)).toHaveLength(many.length)
+  })
+
+  it('lists one example from each other manuscript and skips this one', () => {
+    const books = [
+      {
+        id: 'art',
+        title: '図工室の窓',
+        lines: [{ speaker: '透', text: 'この空の色。' }],
+        tokens: [[{ lemma: '空', surface: '空', reading: 'ソラ' }]],
+      },
+      {
+        id: 'train',
+        title: '終電のホーム',
+        lines: [
+          { speaker: '澪', text: 'ホームで空を見ること。' },
+          { speaker: '澪', text: '空を見ること。' },
+        ],
+        tokens: [[{ lemma: '空', surface: '空', reading: 'そら' }], [{ lemma: '見る', surface: '見', reading: 'み' }]],
+      },
+      {
+        id: 'books',
+        title: '古本屋',
+        lines: [{ speaker: '', text: '静かな二階。' }],
+        tokens: [[{ lemma: '静か', surface: '静か', reading: 'しずか' }]],
+      },
+    ]
+    const hits = otherManuscripts(books, 'art', { lemma: '空', surface: '空', reading: 'そら' })
+    expect(hits).toEqual([
+      {
+        scriptId: 'train',
+        title: '終電のホーム',
+        count: 1,
+        line: 0,
+        speaker: '澪',
+        text: 'ホームで空を見ること。',
+      },
+    ])
+    expect(otherManuscripts(books, 'train', { lemma: '空', surface: '空', reading: 'そら' })[0]?.scriptId).toBe('art')
+    expect(otherManuscriptLabel(hits.length)).toBe('其他原稿（1）')
+    expect(otherManuscriptMoreLabel(2)).toBe('更多 2 篇')
+    expect(sentenceDigest('あ'.repeat(50))).toBe(`${'あ'.repeat(42)}…`)
+    expect(visibleOccurrences(hits, false)).toHaveLength(1)
+    const manyBooks = [0, 1, 2, 3].map((index) => ({
+      id: `book-${index}`,
+      title: `稿${index}`,
+      lines: [{ text: '空。' }],
+      tokens: [[{ lemma: '空', surface: '空', reading: 'そら' }]],
+    }))
+    const many = otherManuscripts(manyBooks, 'none', { lemma: '空' })
+    expect(visibleOccurrences(many, false)).toHaveLength(3)
+    expect(otherManuscriptMoreLabel(many.length - 3)).toBe('更多 1 篇')
   })
 })

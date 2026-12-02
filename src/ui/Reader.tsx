@@ -31,7 +31,15 @@ import {
   writingModeClass,
   type WritingMode,
 } from '../lib/writingMode.ts'
-import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from '../lib/occurrences.ts'
+import {
+  elsewhereLabel,
+  elsewhereMoreLabel,
+  otherManuscriptLabel,
+  otherManuscriptMoreLabel,
+  otherManuscripts,
+  otherOccurrences,
+  visibleOccurrences,
+} from '../lib/occurrences.ts'
 import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
 import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
 import { phraseSlice } from '../lib/phrase.ts'
@@ -216,6 +224,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [marks, setMarks] = useState(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [hitList, setHitList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
+  const [foreignList, setForeignList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
   const [readingLine, setReadingLine] = useState<number | null>(null)
   const [readPhase, setReadPhase] = useState<ReadPhase>('idle')
   const [tocOpen, setTocOpen] = useState(false)
@@ -295,6 +304,29 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     if (!savedScript) return
     setPasteName(savedScript.title === PASTE_TITLE ? '' : savedScript.title)
   }, [savedScript])
+
+  const manuscriptCorpus = useMemo(() => {
+    if (!tokenizer) return []
+    const books = [
+      ...SAMPLES.map((item) => ({ id: item.id, title: item.title, lines: item.lines })),
+      ...library.scripts.map((item) => ({ id: item.id, title: item.title, lines: item.lines })),
+    ]
+    return books.map((book) => ({
+      id: book.id,
+      title: book.title,
+      lines: book.lines.map((line) => ({
+        text: line.text,
+        speaker: line.type === 'speech' ? line.speaker : '',
+      })),
+      tokens: book.lines.map((line) =>
+        applyUserReadings(analyzeLine((text) => tokenizer.tokenize(text), line.text), library.userDictionary).map((token) => ({
+          lemma: token.lemma,
+          surface: token.surface,
+          reading: token.reading,
+        })),
+      ),
+    }))
+  }, [tokenizer, library.scripts, library.userDictionary])
 
   const analyzed = useMemo(() => {
     if (!tokenizer) return lines.map(() => [] as AnalyzedToken[])
@@ -382,6 +414,18 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     stopContinuous()
     setFind('')
     setSpeaker(null)
+    setFlash({ line, at: Date.now() })
+  }
+
+  function openManuscriptHit(scriptId: string, line: number, lemma: string) {
+    stopContinuous()
+    setVocabOpen(false)
+    setTocOpen(false)
+    setLineScope('all')
+    setFind('')
+    setSpeaker(null)
+    if (scriptId !== source) chooseSource(scriptId)
+    setJump({ line, lemma, scriptId })
     setFlash({ line, at: Date.now() })
   }
 
@@ -1049,6 +1093,15 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       : []
   const hitsOpen = hitList.key === selectionKey && hitList.open
   const shownHits = visibleOccurrences(occurrences, hitsOpen)
+  const foreignHits = activeToken
+    ? otherManuscripts(manuscriptCorpus, scriptKey ?? '', {
+        lemma: activeToken.lemma,
+        surface: activeToken.surface,
+        reading: activeToken.reading,
+      })
+    : []
+  const foreignOpen = foreignList.key === selectionKey && foreignList.open
+  const shownForeign = visibleOccurrences(foreignHits, foreignOpen)
   const localMeaning = activeToken ? glossLine(activeToken, preferred?.meanings) : ''
   const shownLabel = aiReady ? 'AI 讲解' : '本地讲解'
   const cardMeaning = prefillMeaning(localMeaning, aiGloss, meaningRef.current)
@@ -2365,6 +2418,55 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                       type="button"
                       className="text-btn elsewhere-more"
                       onClick={() => setHitList({ key: selectionKey, open: false })}
+                    >
+                      收起
+                    </button>
+                  )}
+                </div>
+              )}
+              {shownForeign.length > 0 && (
+                <div className="elsewhere elsewhere-foreign">
+                  <p className="elsewhere-label">{otherManuscriptLabel(foreignHits.length)}</p>
+                  <ul className="elsewhere-list">
+                    {shownForeign.map((hit) => (
+                      <li key={hit.scriptId}>
+                        <button
+                          type="button"
+                          className="elsewhere-hit"
+                          onClick={() => openManuscriptHit(hit.scriptId, hit.line, activeToken?.lemma ?? '')}
+                        >
+                          <span className="elsewhere-title">
+                            <span className="jp" lang="ja">
+                              {hit.title}
+                            </span>
+                            <span className="elsewhere-count">×{hit.count}</span>
+                          </span>
+                          {hit.speaker && (
+                            <span className="elsewhere-speaker" lang="ja">
+                              {hit.speaker}
+                            </span>
+                          )}
+                          <span className="jp" lang="ja">
+                            {hit.text}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {foreignHits.length > shownForeign.length && (
+                    <button
+                      type="button"
+                      className="text-btn elsewhere-more"
+                      onClick={() => setForeignList({ key: selectionKey, open: true })}
+                    >
+                      {otherManuscriptMoreLabel(foreignHits.length - shownForeign.length)}
+                    </button>
+                  )}
+                  {foreignOpen && foreignHits.length > 3 && (
+                    <button
+                      type="button"
+                      className="text-btn elsewhere-more"
+                      onClick={() => setForeignList({ key: selectionKey, open: false })}
                     >
                       收起
                     </button>

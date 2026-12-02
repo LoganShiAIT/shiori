@@ -105,6 +105,10 @@ export function emptyTally(): SessionTally {
   return { reviewed: 0, again: 0, hard: 0, good: 0, easy: 0 }
 }
 
+export function sessionRecapLine(tally: SessionTally): string {
+  return `本轮复习 ${tally.reviewed} 张 · 重来 ${tally.again} · 困难 ${tally.hard} · 一般 ${tally.good} · 容易 ${tally.easy}`
+}
+
 export function sessionEndActions(canUndo: boolean): readonly ['回到阅读'] | readonly ['回到阅读', '撤销上一张'] {
   return canUndo ? ['回到阅读', '撤销上一张'] : ['回到阅读']
 }

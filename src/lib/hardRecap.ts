@@ -19,3 +19,36 @@ export function hardRecapCopy(count: number): { line: string; action: string } |
     action: `把这 ${count} 张再过一遍`,
   }
 }
+
+export type RecapCard = {
+  id: string
+  lemma: string
+  reading: string
+  surface?: string
+  sentence?: string
+  scriptId?: string
+  scriptTitle?: string
+  lineIndex?: number
+}
+
+function recapKey(card: RecapCard): string {
+  return (card.surface || card.lemma).normalize('NFC').trim()
+}
+
+function hasSource(card: RecapCard): boolean {
+  return Boolean(card.scriptId && card.sentence?.trim())
+}
+
+/** One row per headword, in the order they were first marked hard. Prefer a row that can jump. */
+export function hardWordRows<T extends RecapCard>(ids: readonly string[], cards: readonly T[]): T[] {
+  const byId = new Map(cards.map((card) => [card.id, card]))
+  const rows = new Map<string, T>()
+  for (const id of ids) {
+    const card = byId.get(id)
+    if (!card || !recapKey(card)) continue
+    const key = recapKey(card)
+    const prev = rows.get(key)
+    if (!prev || (!hasSource(prev) && hasSource(card))) rows.set(key, card)
+  }
+  return [...rows.values()]
+}

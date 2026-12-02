@@ -1375,6 +1375,28 @@ html[data-focus='on'] .frame {
   color: var(--brown);
 }
 
+.elsewhere-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.elsewhere-count {
+  flex: 0 0 auto;
+  color: var(--brown);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+.elsewhere-foreign .elsewhere-hit {
+  color: var(--brown);
+  font-size: 13px;
+}
+
 .explain-body,
 .card-explain,
 .quote {
@@ -1781,20 +1803,47 @@ html[data-focus='on'] .frame {
   line-height: 1.7;
 }
 
-.session-count {
-  margin: 8px 0 0;
-  font-family: var(--serif);
-  font-size: 72px;
-  font-weight: 500;
-  line-height: 1;
-  letter-spacing: 0.04em;
+.session-recap {
+  margin: 18px 0 8px;
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--brown);
 }
 
-.session-split {
-  margin: 14px 0 8px;
-  font-size: 14px;
-  letter-spacing: 0.08em;
+.recap-words {
+  width: min(360px, 100%);
+  margin: 4px auto 12px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.recap-words li {
+  border-top: 1px solid var(--line);
+}
+
+.recap-word {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+span.recap-word {
+  cursor: default;
+}
+
+.recap-word .kana {
   color: var(--brown);
+  font-size: 13px;
 }
 
 .hard-recap {
