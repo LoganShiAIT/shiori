@@ -14,6 +14,7 @@ import {
   loadSpeechPrefs,
   reviewKeyAction,
   saveSpeechPrefs,
+  reviewFrontLabel,
   shownFront,
   speechRateLabel,
 } from './reviewPrefs.ts'
@@ -77,7 +78,9 @@ describe('speech preferences', () => {
 })
 
 describe('review front', () => {
-  it('shows the sentence on 语境 and falls back to the headword when the sentence is empty', () => {
+  it('shows the sentence on 例句 and falls back to the headword when the sentence is empty', () => {
+    expect(reviewFrontLabel('lemma')).toBe('词头')
+    expect(reviewFrontLabel('context')).toBe('例句')
     expect(shownFront('lemma', '窓の外。')).toBe('lemma')
     expect(shownFront('context', '窓の外。')).toBe('context')
     expect(shownFront('context', '   ')).toBe('lemma')

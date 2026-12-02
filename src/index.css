@@ -222,6 +222,11 @@ button {
   padding: 0;
 }
 
+.kicker-row .gloss-close {
+  display: none;
+  margin-left: auto;
+}
+
 .ai-panel {
   margin: 0 0 18px;
 }
@@ -1567,6 +1572,143 @@ button {
 
   .review-card {
     padding: 40px 22px 36px;
+  }
+}
+
+@media (max-width: 900px) {
+  .frame {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .reader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .manuscript,
+  .toc-tools,
+  .toc-actions,
+  .ruby-switch,
+  .review-tools,
+  .deck-tools,
+  .backup-actions,
+  .script-find,
+  .deck-filters .ruby-switch,
+  .mode-row {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .toc-tools {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .toc-tabs {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .keep-end {
+    white-space: normal;
+  }
+
+  .quiet-input,
+  .quiet-select,
+  .find-field,
+  .find-field .quiet-input {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .gloss-wrap {
+    display: none;
+  }
+
+  .reader.is-looking {
+    padding-bottom: min(48vh, 440px);
+  }
+
+  .reader.is-looking .gloss-wrap {
+    display: block;
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 6;
+    max-height: min(48vh, 440px);
+    overflow: auto;
+    background: var(--cream);
+    border-top: 1px solid var(--line);
+    box-shadow: none;
+    padding: 4px 16px 12px;
+  }
+
+  .reader.is-looking .gloss {
+    min-height: 0;
+    padding: 12px 0 8px;
+    background: transparent;
+  }
+
+  .reader.is-looking .lemma {
+    font-size: 40px;
+  }
+
+  .kicker-row .gloss-close {
+    display: inline;
+  }
+
+  .grades {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .grade-slot,
+  .grade {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .review-stage {
+    padding-top: 12px;
+  }
+
+  .review-card {
+    min-height: 0;
+    padding: 28px 16px 24px;
+  }
+
+  .card-sentence.is-hero {
+    font-size: 22px;
+    line-height: 1.9;
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .row-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: flex-start;
+  }
+
+  .deck-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .known-list,
+  .deck-block,
+  .review-card,
+  .script,
+  .gloss {
+    max-width: 100%;
   }
 }
 

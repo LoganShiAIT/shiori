@@ -246,6 +246,14 @@ export function Reader({ go }: { go: (to: string) => void }) {
       const gloss = document.querySelector('.gloss')
       const header = document.querySelector('.topbar')
       const head = gloss?.querySelector('.headword') ?? gloss?.querySelector('.lemma') ?? gloss
+      if (window.matchMedia('(max-width: 900px)').matches) {
+        const narrow = document.querySelector(`[data-line="${selected.line}"]`)
+        if (!narrow) return
+        const rect = narrow.getBoundingClientRect()
+        const limit = window.innerHeight * 0.46
+        if (rect.bottom > limit) window.scrollBy({ top: rect.bottom - limit, behavior: 'auto' })
+        return
+      }
       if (!line || !gloss || !header || !head) return
       const lineRect = line.getBoundingClientRect()
       const glossRect = gloss.getBoundingClientRect()
@@ -800,7 +808,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   ) : null
 
   return (
-    <div className="reader">
+    <div className={selected ? 'reader is-looking' : 'reader'}>
       <div className="manuscript">
         <p className="toc-label">原稿</p>
         <div className="toc-tabs">
@@ -1171,6 +1179,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   onClick={() => setAiOpen((value) => !value)}
                 >
                   AI 接口
+                </button>
+                <button type="button" className="text-btn gloss-close" onClick={() => setSelected(null)}>
+                  收起
                 </button>
                 {aiActive && (aiReady || aiNote?.startsWith('语境')) && (
                   <button type="button" className="text-btn" onClick={retellWord}>

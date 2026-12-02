@@ -43,6 +43,11 @@ export function normalizeReviewFront(value: unknown): ReviewFront {
   return value === 'context' ? 'context' : 'lemma'
 }
 
+/** The front switch is 例句, so it does not share a name with the 语境 study mode. */
+export function reviewFrontLabel(front: ReviewFront): '词头' | '例句' {
+  return front === 'context' ? '例句' : '词头'
+}
+
 export function loadSpeechPrefs(store: PrefStore | null): SpeechPrefs {
   if (!store) return { ...DEFAULT_SPEECH_PREFS }
   const raw = store.getItem(STORAGE_KEY)

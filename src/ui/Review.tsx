@@ -45,6 +45,7 @@ import {
   browserPrefStore,
   contextPieces,
   loadSpeechPrefs,
+  reviewFrontLabel,
   reviewKeyAction,
   saveSpeechPrefs,
   shownFront,
@@ -471,7 +472,7 @@ export function Review({ go }: { go: (to: string) => void }) {
                   setRevealed(false)
                 }}
               >
-                {front === 'lemma' ? '词头' : '语境'}
+                {reviewFrontLabel(front)}
               </button>
             </span>
           ))}
@@ -684,7 +685,7 @@ function CardFace({
     const pieces = contextPieces(sentence, span)
     return (
       <article className="review-card">
-        <p className="card-kicker">语境</p>
+        <p className="card-kicker">{reviewFrontLabel('context')}</p>
         <div className="card-sentence is-hero jp" lang="ja">
           {pieces.map((piece, pieceIndex) =>
             piece.marked ? (
@@ -722,7 +723,7 @@ function CardFace({
 
   return (
     <article className="review-card">
-      <p className="card-kicker">{front === 'context' ? '语境' : STUDY_MODE_LABEL[mode]}</p>
+      <p className="card-kicker">{front === 'context' ? reviewFrontLabel('context') : STUDY_MODE_LABEL[mode]}</p>
       {plan.lemma && card.kind !== 'sentence' && (
         <div className="headword card-headword">
           <h1 className="card-lemma jp" lang="ja">
