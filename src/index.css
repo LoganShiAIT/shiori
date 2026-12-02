@@ -881,7 +881,8 @@ button {
   background: var(--warm);
 }
 
-.read-progress {
+.read-progress,
+.mastery-count {
   font-size: 13px;
   letter-spacing: 0.06em;
   color: var(--brown);

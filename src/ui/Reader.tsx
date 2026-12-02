@@ -32,6 +32,7 @@ import {
   type WritingMode,
 } from '../lib/writingMode.ts'
 import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from '../lib/occurrences.ts'
+import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
 import {
   advanceRead,
   audibleIndexes,
@@ -714,6 +715,40 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     downloadUtf8(`${title}-生词.tsv`, vocabTsv(vocabRows), 'text/tab-separated-values')
   }
 
+  function exportStudyNote() {
+    const title = currentScriptTitle()
+    const translations = new Map<number, string>()
+    for (const index of savedMarks) {
+      const line = lines[index]
+      if (!line) continue
+      const live = translationOf(index, line.text)
+      const text = live?.text && !live.error ? live.text : cachedTranslation(index, line.text)
+      if (text) translations.set(index, text)
+    }
+    const markdown = studyNoteMarkdown({
+      title,
+      sentenceCount: lines.length,
+      known: mastery.known,
+      total: mastery.total,
+      bookmarks: savedMarks.flatMap((index) => {
+        const line = lines[index]
+        if (!line) return []
+        return [{ line: { speaker: line.type === 'speech' ? line.speaker : undefined, text: line.text }, translation: translations.get(index) }]
+      }),
+      words: vocab
+        .filter((row) => !row.known)
+        .map((row) => ({
+          lemma: row.lemma,
+          reading: row.reading,
+          meaning: row.meaning,
+          count: row.count,
+          sentence: lines[row.line]?.text ?? '',
+        })),
+      cards: cardsForNote(library.cards, activeDeckId, { id: scriptKey, title }),
+    })
+    downloadUtf8(studyNoteFilename(title), markdown, 'text/markdown')
+  }
+
   function restartLive() {
     liveIdRef.current = null
     liveScriptRef.current = null
@@ -919,6 +954,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       ),
     [analyzed, activeDeckId, library.cards, known, library.userDictionary],
   )
+  const mastery = useMemo(() => masteryCounts(vocab), [vocab])
   const vocabRows = listedVocab(vocab, vocabScope, vocabOpen ? find : '')
   const vocabNote = vocabEmptyLabel(vocab, vocabRows, vocabScope, vocabOpen ? find : '')
   const batch = useMemo(
@@ -1437,6 +1473,10 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 }}
               >
                 {vocabViewLabel(vocabOpen, unknownCount(vocab))}
+              </button>
+              {tokenizer && <span className="mastery-count">{masteryLabel(mastery.known, mastery.total)}</span>}
+              <button type="button" className="text-btn" onClick={exportStudyNote}>
+                导出笔记
               </button>
             </p>
           )}
