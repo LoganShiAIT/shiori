@@ -5,6 +5,7 @@ import type { StoredFsrs } from './schedule.ts'
 import type { Deck, ShioriPrefs } from './db.ts'
 import { PASTE_TITLE, type StoredScript } from './paste.ts'
 import { mergeMarks, normalizeMarks, type MarkBook } from './reading.ts'
+import { mergeLastSentences, mergePins, normalizeLastSentences, normalizePins } from './manuscriptPlace.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -16,6 +17,8 @@ export type ShioriBackup = {
   knownWords: string[]
   userDictionary: UserDictEntry[]
   marks: MarkBook
+  pins: string[]
+  lastSentences: Record<string, number>
 }
 
 export type LibrarySnapshot = {
@@ -26,6 +29,8 @@ export type LibrarySnapshot = {
   knownWords: string[]
   userDictionary?: UserDictEntry[]
   marks?: MarkBook
+  pins?: string[]
+  lastSentences?: Record<string, number>
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -39,6 +44,8 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     knownWords: normalizeKnownList(snapshot.knownWords),
     userDictionary: normalizeUserDictionary(snapshot.userDictionary),
     marks: normalizeMarks(snapshot.marks),
+    pins: normalizePins(snapshot.pins),
+    lastSentences: normalizeLastSentences(snapshot.lastSentences),
   }
 }
 
@@ -68,6 +75,8 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       knownWords: normalizeKnownList(record.knownWords),
       userDictionary: normalizeUserDictionary(record.userDictionary),
       marks: normalizeMarks(record.marks),
+      pins: normalizePins(record.pins),
+      lastSentences: normalizeLastSentences(record.lastSentences),
     },
   }
 }
@@ -161,5 +170,7 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     knownWords: normalizeKnownList([...(current.knownWords ?? []), ...(incoming.knownWords ?? [])]),
     userDictionary: mergeUserDictionary(current.userDictionary ?? [], incoming.userDictionary ?? []),
     marks: mergeMarks(current.marks, incoming.marks),
+    pins: mergePins(current.pins ?? [], incoming.pins ?? []),
+    lastSentences: mergeLastSentences(current.lastSentences, incoming.lastSentences),
   }
 }

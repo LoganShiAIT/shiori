@@ -133,7 +133,10 @@ export function reviewKeyWhen(
   revealed: boolean,
   undoReady: boolean,
 ): ReturnType<typeof reviewKeyAction> {
-  if (reviewKeysSuppressed(editing, tag)) return 'none'
+  const name = tag?.toUpperCase() ?? ''
+  if (name === 'INPUT' || name === 'TEXTAREA' || name === 'SELECT') return 'none'
+  if ((key === 'e' || key === 'E') && revealed) return 'edit'
+  if (editing) return 'none'
   return reviewKeyAction(key, revealed, undoReady)
 }
 
@@ -141,9 +144,10 @@ export function reviewKeyAction(
   key: string,
   revealed: boolean,
   undoReady: boolean,
-): 'flip' | 'undo' | 'speak' | 'again' | 'hard' | 'good' | 'easy' | 'none' {
+): 'flip' | 'undo' | 'speak' | 'edit' | 'again' | 'hard' | 'good' | 'easy' | 'none' {
   if (key === 'z' || key === 'Z') return undoReady ? 'undo' : 'none'
   if (key === 'r' || key === 'R') return 'speak'
+  if (key === 'e' || key === 'E') return revealed ? 'edit' : 'none'
   if (key === ' ' || key === 'Enter') return revealed ? 'none' : 'flip'
   if (!revealed) return 'none'
   if (key === '1') return 'again'

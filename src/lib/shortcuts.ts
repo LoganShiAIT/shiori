@@ -14,6 +14,7 @@ export function shortcutGroups(): ShortcutGroup[] {
       title: '阅读',
       rows: [
         { keys: ['←', '→'], label: '上一个词 / 下一个词' },
+        { keys: ['j', 'k'], label: '上一个词 / 下一个词' },
         { keys: ['↑', '↓'], label: '上一句 / 下一句' },
         { keys: ['Enter'], label: '加入卡片' },
         { keys: ['K'], label: '标为已熟' },
@@ -27,10 +28,12 @@ export function shortcutGroups(): ShortcutGroup[] {
     {
       title: '复习',
       rows: [
-        { keys: ['Space'], label: '翻面' },
+        { keys: ['Space', 'Enter'], label: '翻面' },
         { keys: ['1', '2', '3', '4'], label: '重来 / 困难 / 一般 / 容易' },
-        { keys: ['R'], label: '朗读' },
-        { keys: ['Z'], label: '撤回' },
+        { keys: ['R'], label: '重听词或例句' },
+        { keys: ['Z'], label: '撤回上一张' },
+        { keys: ['E'], label: '展开或收起改卡' },
+        { keys: ['[', ']'], label: '上一种 / 下一种模式' },
       ],
     },
     {

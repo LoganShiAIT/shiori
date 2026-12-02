@@ -38,6 +38,17 @@ import { phraseSlice } from '../lib/phrase.ts'
 import { chapterMarks, chapterTocLabel } from '../lib/chapters.ts'
 import { glossToggleLabel, loadScriptGlosses, saveScriptGlosses, showReference } from '../lib/bilingualSrt.ts'
 import { referenceGlosses } from '../lib/parseScript.ts'
+import {
+  loadLastSentences,
+  loadPins,
+  orderManuscripts,
+  pinLabel,
+  rememberSentence,
+  saveLastSentences,
+  savePins,
+  showLastSentence,
+  togglePin,
+} from '../lib/manuscriptPlace.ts'
 import type { ReadPhase } from '../lib/continuousRead.ts'
 import {
   advanceRead,
@@ -209,6 +220,8 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [readPhase, setReadPhase] = useState<ReadPhase>('idle')
   const [tocOpen, setTocOpen] = useState(false)
   const [revealAll, setRevealAll] = useState(false)
+  const [pins, setPins] = useState(() => loadPins(browserPrefStore()))
+  const [lastSentences, setLastSentences] = useState(() => loadLastSentences(browserPrefStore()))
   const readPin = useRef<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
@@ -255,6 +268,13 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
   const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
   const lines = useMemo(() => sample?.lines ?? savedScript?.lines ?? [], [sample, savedScript])
+  const manuscriptTabs = useMemo(() => {
+    const items = [
+      ...SAMPLES.map((item) => ({ id: item.id, kind: 'sample' as const, sample: item })),
+      ...library.scripts.map((item) => ({ id: item.id, kind: 'saved' as const, script: item })),
+    ]
+    return orderManuscripts(items, pins)
+  }, [library.scripts, pins])
   const chapters = useMemo(() => chapterMarks(lines), [lines])
   const showEditor = source === 'paste' || editing
   useEffect(() => {
@@ -1289,6 +1309,16 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     })
   }, [scriptKey, lines])
 
+  useEffect(() => {
+    if (!scriptKey) return
+    const line = readingLine ?? selected?.line
+    if (line == null || line < 0) return
+    setLastSentences((prev) => {
+      if (prev[scriptKey] === line) return prev
+      return saveLastSentences(browserPrefStore(), rememberSentence(prev, scriptKey, line))
+    })
+  }, [scriptKey, readingLine, selected?.line])
+
   function translationOf(index: number, text: string) {
     return lineTranslations[lineViewKey(index, text)]
   }
@@ -1427,24 +1457,27 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       <div className="manuscript" data-size={readerSize}>
         <p className="toc-label">原稿</p>
         <div className="toc-tabs">
-          {SAMPLES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
-              title={truncatedTitle(item.titleZh)}
-              onClick={() => chooseSource(item.id)}
-            >
-              {sourceTabLabel(item.titleZh)}
-            </button>
-          ))}
-          {library.scripts.map((item) => {
-            const full = pasteTabLabel(item)
+          {manuscriptTabs.map((item) => {
+            const pinned = pins.includes(item.id)
+            if (item.kind === 'sample') {
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={[source === item.id ? 'toc-btn is-active' : 'toc-btn', pinned ? 'is-pinned' : ''].filter(Boolean).join(' ')}
+                  title={truncatedTitle(item.sample.titleZh)}
+                  onClick={() => chooseSource(item.id)}
+                >
+                  {sourceTabLabel(item.sample.titleZh)}
+                </button>
+              )
+            }
+            const full = pasteTabLabel(item.script)
             return (
               <button
                 key={item.id}
                 type="button"
-                className={source === item.id ? 'toc-btn is-active' : 'toc-btn'}
+                className={[source === item.id ? 'toc-btn is-active' : 'toc-btn', pinned ? 'is-pinned' : ''].filter(Boolean).join(' ')}
                 title={truncatedTitle(full)}
                 onClick={() => chooseSource(item.id)}
               >
@@ -1650,6 +1683,20 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
           {!showEditor && lines.length > 0 && (
             <p className="resume-row">
+              {scriptKey && (
+                <button
+                  type="button"
+                  className={pins.includes(scriptKey) ? 'text-btn is-active' : 'text-btn'}
+                  onClick={() => setPins(savePins(browserPrefStore(), togglePin(pins, scriptKey)))}
+                >
+                  {pinLabel(pins.includes(scriptKey))}
+                </button>
+              )}
+              {scriptKey && showLastSentence(lastSentences[scriptKey], lines.length) && (
+                <button type="button" className="text-btn" onClick={() => resume(lastSentences[scriptKey] ?? 0)}>
+                  回到上次
+                </button>
+              )}
               {bookmarked != null && (
                 <>
                   <button type="button" className="text-btn" onClick={() => resume(bookmarked)}>

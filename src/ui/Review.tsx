@@ -115,6 +115,7 @@ export function Review({ go }: { go: (to: string) => void }) {
   const [hardIds, setHardIds] = useState<string[]>([])
   const [revealed, setRevealed] = useState(false)
   const [cardEditing, setCardEditing] = useState(false)
+  const [editPulse, setEditPulse] = useState(0)
   const [index, setIndex] = useState(0)
   const [seen, setSeen] = useState(0)
   const [sessionTotal, setSessionTotal] = useState(0)
@@ -308,6 +309,11 @@ export function Review({ go }: { go: (to: string) => void }) {
         } catch {
           /* no voice in this browser */
         }
+        return
+      }
+      if (action === 'edit') {
+        event.preventDefault()
+        setEditPulse((value) => value + 1)
         return
       }
       if (action === 'flip') {
@@ -769,6 +775,7 @@ export function Review({ go }: { go: (to: string) => void }) {
             onSuspend={() => library.setSuspended(current.id, !current.suspended)}
             onRemoveExample={(index) => library.removeExample(current.id, index)}
             onEditingChange={setCardEditing}
+            editPulse={editPulse}
             onSaveEdits={(edits) => library.updateCard(current.id, edits)}
           />
           {revealed && (
@@ -816,6 +823,7 @@ function CardFace({
   onSuspend,
   onRemoveExample,
   onEditingChange,
+  editPulse = 0,
   onSaveEdits,
   scripts,
 }: {
@@ -836,6 +844,7 @@ function CardFace({
   onSuspend?: () => void
   onRemoveExample?: (index: number) => void
   onEditingChange?: (editing: boolean) => void
+  editPulse?: number
   onSaveEdits?: (edits: CardEdits) => void
   scripts: ScriptRef[]
 }) {
@@ -857,6 +866,7 @@ function CardFace({
   const surfaceLabel = revealed ? cardSurfaceLabel(card) : null
   const [confirmDrop, setConfirmDrop] = useState(false)
   const [editing, setEditing] = useState(false)
+  const seenEdit = useRef(0)
   const usageLine =
     revealed && !editing && card.kind === 'word' ? reviewBackUsage(tokens, card.lemma, card.surface) : null
   const [aiOpen, setAiOpen] = useState(false)
@@ -875,6 +885,15 @@ function CardFace({
     setAiPlain(null)
     onEditingChange?.(false)
   }, [card.id, sentence])
+  useEffect(() => {
+    if (!editPulse || editPulse === seenEdit.current || !revealed || !onSaveEdits) return
+    seenEdit.current = editPulse
+    setEditing((value) => {
+      const next = !value
+      onEditingChange?.(next)
+      return next
+    })
+  }, [editPulse, revealed, onSaveEdits])
   function explainCard() {
     const saved = loadAiSettings(browserStore())
     const settings = resolveAiSettings(saved, {

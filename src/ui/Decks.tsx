@@ -21,6 +21,14 @@ import { deckDueLabel, isSchedulableDue } from '../lib/interval.ts'
 import type { Deck } from '../lib/db.ts'
 import { manuscriptTitle } from '../lib/paste.ts'
 import { loadMarks, mergeMarks, saveMarks } from '../lib/reading.ts'
+import {
+  loadLastSentences,
+  loadPins,
+  mergeLastSentences,
+  mergePins,
+  saveLastSentences,
+  savePins,
+} from '../lib/manuscriptPlace.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import { DICT_EMPTY, DICT_REMOVE, dictImportNote, listedUserDict, mergeDictRows, parseDictTsv, userDictLabel, userDictTsv } from '../lib/userDict.ts'
 import { batchLabel, batchRemoveConfirm, pruneBatch, withBatchId } from '../lib/deckBatch.ts'
@@ -102,6 +110,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
         knownWords: library.knownWords,
         userDictionary: library.userDictionary,
         marks: loadMarks(browserPrefStore()),
+        pins: loadPins(browserPrefStore()),
+        lastSentences: loadLastSentences(browserPrefStore()),
       },
       new Date(),
     )
@@ -122,6 +132,8 @@ export function Decks({ go }: { go: (to: string) => void }) {
       }
       await library.importBackup(parsed.backup)
       saveMarks(browserPrefStore(), mergeMarks(loadMarks(browserPrefStore()), parsed.backup.marks))
+      savePins(browserPrefStore(), mergePins(loadPins(browserPrefStore()), parsed.backup.pins))
+      saveLastSentences(browserPrefStore(), mergeLastSentences(loadLastSentences(browserPrefStore()), parsed.backup.lastSentences))
       setNotice(backupReadSummary(parsed.backup))
     } catch {
       setNotice('没有读到备份。')

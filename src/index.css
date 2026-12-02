@@ -430,6 +430,18 @@ button {
   vertical-align: baseline;
 }
 
+.toc-btn.is-pinned::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  margin-right: 0.45em;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+  transform: translateY(-0.18em);
+}
+
 .toc-btn.is-active,
 .text-btn.is-active,
 .text-btn:hover,

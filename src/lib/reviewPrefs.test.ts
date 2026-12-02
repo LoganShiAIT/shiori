@@ -106,8 +106,23 @@ describe('review keys and undo', () => {
     expect(reviewKeyAction('1', true, false)).toBe('again')
     expect(reviewKeyAction('4', true, true)).toBe('easy')
     expect(reviewKeyAction('r', false, false)).toBe('speak')
+    expect(reviewKeyAction('Enter', false, false)).toBe('flip')
+    expect(reviewKeyAction('Enter', true, false)).toBe('none')
+    expect(reviewKeyAction('e', true, false)).toBe('edit')
+    expect(reviewKeyAction('E', false, false)).toBe('none')
     expect(reviewKeyAction('Z', true, true)).toBe('undo')
     expect(reviewKeyAction('z', true, false)).toBe('none')
+    for (const mode of ['read', 'gloss', 'context', 'listen'] as const) {
+      expect(mode).toBeTruthy()
+      expect(reviewKeyAction(' ', false, false)).toBe('flip')
+      expect(reviewKeyAction('1', true, false)).toBe('again')
+      expect(reviewKeyAction('r', true, false)).toBe('speak')
+      expect(reviewKeyAction('e', true, false)).toBe('edit')
+    }
+    expect(reviewKeyWhen(false, 'INPUT', ' ', false, false)).toBe('none')
+    expect(reviewKeyWhen(false, 'TEXTAREA', 'Enter', false, false)).toBe('none')
+    expect(reviewKeyWhen(true, 'DIV', '1', true, false)).toBe('none')
+    expect(reviewKeyWhen(true, 'DIV', 'e', true, false)).toBe('edit')
     for (const key of [' ', '1', '2', '3', '4', 'r', 'R', 'z', 'Z']) {
       expect(reviewKeyWhen(true, 'BODY', key, true, true)).toBe('none')
       expect(reviewKeyWhen(false, 'TEXTAREA', key, true, true)).toBe('none')
