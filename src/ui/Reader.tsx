@@ -1698,7 +1698,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
             ref={gameFileRef}
             className="file-input"
             type="file"
-            accept=".txt,.log,.srt,text/plain"
+            accept=".txt,.log,.srt,.vtt,.ass,.ssa,text/plain,text/vtt"
             aria-label="读入游戏台词文件"
             onChange={(event) => {
               const file = event.target.files?.[0]

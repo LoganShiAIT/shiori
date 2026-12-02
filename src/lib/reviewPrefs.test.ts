@@ -99,7 +99,7 @@ describe('review front', () => {
 
 describe('review keys and undo', () => {
   it('maps Space, the grade keys, R, and Z, and stays quiet inside an empty undo', () => {
-    expect(REVIEW_HINT).toBe('Space 翻面 · 1–4 评分 · R 朗读 · Z 撤回')
+    expect(REVIEW_HINT).toBe('Space 翻面 · 1–4 评分 · R 朗读 · S 稍后再看 · Z 撤回')
     expect(reviewKeyAction(' ', false, false)).toBe('flip')
     expect(reviewKeyAction(' ', true, false)).toBe('none')
     expect(reviewKeyAction('1', false, false)).toBe('none')

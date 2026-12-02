@@ -259,17 +259,17 @@ export function clipboardWatchFailure(error: unknown): string {
 }
 
 export function isGameLogFilename(name: string): boolean {
-  return /\.(txt|log|srt)$/i.test(name.trim())
+  return /\.(txt|log|srt|vtt|ass|ssa)$/i.test(name.trim())
 }
 
 export function titleFromFilename(name: string): string {
   const base = name.split(/[/\\]/).pop()?.trim() ?? ''
-  const stripped = base.replace(/\.(txt|log|srt)$/i, '').trim()
+  const stripped = base.replace(/\.(txt|log|srt|vtt|ass|ssa)$/i, '').trim()
   return stripped || '游戏台词'
 }
 
 export function fileImportFailure(name: string, text: string): string | null {
-  if (!isGameLogFilename(name)) return '只读入 .txt、.log 或 .srt。'
+  if (!isGameLogFilename(name)) return '只读入 .txt、.log、.srt、.vtt、.ass 或 .ssa。'
   const prepared = prepareScriptText(text)
   if (!prepared) return '这份文件是空的。'
   if (!containsJapanese(prepared) || parseScript(prepared).length === 0) return '这段里没有可用的日文。'

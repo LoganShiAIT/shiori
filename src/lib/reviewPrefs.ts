@@ -16,7 +16,7 @@ export const DEFAULT_SPEECH_PREFS: SpeechPrefs = {
   front: 'lemma',
 }
 
-export const REVIEW_HINT = 'Space 翻面 · 1–4 评分 · R 朗读 · Z 撤回'
+export const REVIEW_HINT = 'Space 翻面 · 1–4 评分 · R 朗读 · S 稍后再看 · Z 撤回'
 
 const STORAGE_KEY = 'shiori.speech'
 

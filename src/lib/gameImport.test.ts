@@ -152,7 +152,7 @@ describe('game log files', () => {
     expect(titleFromFilename('C:\\logs\\雨の日.SRT')).toBe('雨の日')
     expect(titleFromFilename('notes.log')).toBe('notes')
     expect(titleFromFilename('.srt')).toBe('游戏台词')
-    expect(fileImportFailure('picture.png', srt)).toBe('只读入 .txt、.log 或 .srt。')
+    expect(fileImportFailure('picture.png', srt)).toBe('只读入 .txt、.log、.srt、.vtt、.ass 或 .ssa。')
     expect(fileImportFailure('empty.txt', '   ')).toBe('这份文件是空的。')
     expect(fileImportFailure('english.txt', 'hello')).toBe('这段里没有可用的日文。')
     expect(fileImportFailure('雨の日.srt', srt)).toBeNull()

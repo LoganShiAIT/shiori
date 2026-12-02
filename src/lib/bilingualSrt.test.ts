@@ -50,6 +50,43 @@ describe('bilingual srt', () => {
     ])
   })
 
+  it('reads WebVTT and ASS with the same bilingual split', () => {
+    const vtt = [
+      'WEBVTT',
+      '',
+      'NOTE a comment',
+      '',
+      '00:00:01.000 --> 00:00:04.000',
+      '<v 小春>まだ、雨が降っている。',
+      '还在下雨。',
+      '',
+      '00:00:04.500 --> 00:00:08.000 align:middle line:90%',
+      '<c>窓の外は、白い。</c>',
+      '窗外是白的。',
+      '',
+    ].join('\n')
+    expect(parseScript(vtt)).toEqual([
+      { type: 'speech', speaker: '小春', text: 'まだ、雨が降っている。' },
+      { type: 'prose', text: '窓の外は、白い。' },
+    ])
+    expect(referenceGlosses(vtt)).toEqual([
+      { index: 0, text: 'まだ、雨が降っている。', translation: '还在下雨。' },
+      { index: 1, text: '窓の外は、白い。', translation: '窗外是白的。' },
+    ])
+    const ass = [
+      '[Events]',
+      'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+      'Dialogue: 0,0:00:01.00,0:00:04.00,Default,小春,0,0,0,,{\\an8}まだ、雨が降っている。\\N还在下雨。',
+      'Dialogue: 0,0:00:04.50,0:00:08.00,Default,,0,0,0,,窓の外は白い。\\N一緒にいよ。',
+    ].join('\n')
+    expect(parseScript(ass)).toEqual([
+      { type: 'speech', speaker: '小春', text: 'まだ、雨が降っている。' },
+      { type: 'prose', text: '窓の外は白い。' },
+      { type: 'prose', text: '一緒にいよ。' },
+    ])
+    expect(referenceGlosses(ass)).toEqual([{ index: 0, text: 'まだ、雨が降っている。', translation: '还在下雨。' }])
+  })
+
   it('does not split a Japanese-only subtitle', () => {
     expect(splitCue(['窓の外は白い。', '一緒にいよ。']).translation).toBeNull()
     expect(parseScript(japaneseOnly)).toEqual([
