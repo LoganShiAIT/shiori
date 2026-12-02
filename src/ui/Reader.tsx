@@ -98,6 +98,17 @@ import { browserClipboard } from '../lib/ports.ts'
 import { browserSpeech, haltSpeech, readingSpeech, speakText } from '../lib/speech.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { DICT_REMOVE, DICT_STATUS, applyUserReadings, dictionarySaveLabel, entryTerm, preferredGloss } from '../lib/userDict.ts'
+import {
+  indexVocabulary,
+  listedVocab,
+  unknownCount,
+  vocabAddLabel,
+  vocabCardDraft,
+  vocabEmptyLabel,
+  vocabJumpTarget,
+  vocabViewLabel,
+  type VocabScope,
+} from '../lib/vocabIndex.ts'
 import { lookupToken } from '../lib/dictionary.ts'
 import { morphologyFor } from '../lib/morphology.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -153,6 +164,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [readingLine, setReadingLine] = useState<number | null>(null)
+  const [vocabOpen, setVocabOpen] = useState(false)
+  const [vocabScope, setVocabScope] = useState<VocabScope>('new')
   const readSession = useRef(0)
   const readQueue = useRef<number[]>([])
   const readOffset = useRef(-1)
@@ -194,6 +207,9 @@ export function Reader({ go }: { go: (to: string) => void }) {
     )
   }, [tokenizer, lines, library.userDictionary])
   const scriptKey = sample?.id ?? savedScript?.id ?? null
+  useEffect(() => {
+    setVocabOpen(false)
+  }, [scriptKey])
   const speakers = useMemo(() => manuscriptSpeakers(lines), [lines])
   const visibleIndexes = useMemo(() => filterManuscript(lines, find, speaker), [lines, find, speaker])
   const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
@@ -228,6 +244,33 @@ export function Reader({ go }: { go: (to: string) => void }) {
     const next = forgetLine(marks, scriptKey)
     setMarks(next)
     saveMarks(browserPrefStore(), next)
+  }
+
+  function openVocabWord(row: (typeof vocab)[number]) {
+    const target = vocabJumpTarget(row)
+    stopContinuous()
+    setVocabOpen(false)
+    setFind('')
+    setSpeaker(null)
+    setSelected(target)
+    setFlash({ line: target.line, at: Date.now() })
+  }
+
+  async function addVocabWord(row: (typeof vocab)[number]) {
+    const tokens = analyzed[row.line]
+    const line = lines[row.line]
+    if (!tokens || !line || row.inDeck) return
+    const draft = vocabCardDraft({
+      row,
+      tokens,
+      sentence: line.text,
+      speaker: line.type === 'speech' ? line.speaker : '',
+      scriptTitle: currentScriptTitle(),
+      scriptId: sample?.id ?? savedScript?.id,
+      deckId: activeDeckId,
+    })
+    if (!draft) return
+    await library.addCard(draft)
   }
 
   function stopContinuous() {
@@ -758,6 +801,21 @@ export function Reader({ go }: { go: (to: string) => void }) {
   }, [selected, activeToken, activeLine, aiSaved, retell, lines, sample?.id, savedScript?.id, localMeaning, entry, shownReading])
   const saved = useMemo(() => savedLemmas(library.cards, activeDeckId), [library.cards, activeDeckId])
   const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
+  const vocab = useMemo(
+    () =>
+      indexVocabulary(
+        analyzed.map((tokens) => ({ tokens })),
+        {
+          deckId: activeDeckId,
+          cards: library.cards,
+          known,
+          userDictionary: library.userDictionary,
+        },
+      ),
+    [analyzed, activeDeckId, library.cards, known, library.userDictionary],
+  )
+  const vocabRows = listedVocab(vocab, vocabScope, vocabOpen ? find : '')
+  const vocabNote = vocabEmptyLabel(vocab, vocabRows, vocabScope, vocabOpen ? find : '')
   const batch = useMemo(
     () =>
       planBatch(
@@ -1088,7 +1146,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
             />
           )}
           <p className="script-blurb">{sample ? sample.blurb : (savedScript?.blurb ?? '留在这台浏览器里，不会上传。')}</p>
-          {(bookmarked != null || (!showEditor && audible.length > 0)) && (
+          {!showEditor && lines.length > 0 && (
             <p className="resume-row">
               {bookmarked != null && (
                 <>
@@ -1100,7 +1158,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   </button>
                 </>
               )}
-              {!showEditor && audible.length > 0 && (
+              {audible.length > 0 && (
                 <>
                   <button type="button" className="text-btn" onClick={() => (readingLine == null ? startContinuous() : stopContinuous())}>
                     {readButtonLabel(readingLine != null)}
@@ -1108,6 +1166,16 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   {readingLine != null && <span className="read-progress">{readProgress(audible, readingLine)}</span>}
                 </>
               )}
+              <button
+                type="button"
+                className="text-btn"
+                onClick={() => {
+                  if (!vocabOpen) stopContinuous()
+                  setVocabOpen((open) => !open)
+                }}
+              >
+                {vocabViewLabel(vocabOpen, unknownCount(vocab))}
+              </button>
             </p>
           )}
         </header>
@@ -1178,7 +1246,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 onChange={(event) => setFind(event.target.value)}
               />
             </label>
-            {speakers.length >= 2 && (
+            {speakers.length >= 2 && !vocabOpen && (
               <p className="ruby-switch find-speakers">
                 <button
                   type="button"
@@ -1201,7 +1269,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 ))}
               </p>
             )}
-            {finding && (
+            {finding && !vocabOpen && (
               <p className="find-meta">
                 <span>{filterCountLabel(visibleIndexes.length, lines.length)}</span>
                 <button
@@ -1218,13 +1286,72 @@ export function Reader({ go }: { go: (to: string) => void }) {
             )}
           </div>
         )}
-        {findMiss && <p className="note-line">{findMiss}</p>}
+        {findMiss && !vocabOpen && <p className="note-line">{findMiss}</p>}
 
         {!tokenizer && !error && <p className="loading">正在摊开词典</p>}
         {error && <p className="note-line">{error}</p>}
 
+        {tokenizer && !showEditor && vocabOpen && (
+          <div className="vocab-index">
+            <p className="ruby-switch vocab-scope">
+              <button
+                type="button"
+                className={vocabScope === 'new' ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => setVocabScope('new')}
+              >
+                只看生词
+              </button>
+              <span className="scope-dot">·</span>
+              <button
+                type="button"
+                className={vocabScope === 'all' ? 'scope-btn is-active' : 'scope-btn'}
+                onClick={() => setVocabScope('all')}
+              >
+                含已熟
+              </button>
+            </p>
+            {vocabNote && <p className="note-line">{vocabNote}</p>}
+            {vocabRows.length > 0 && (
+              <ul className="vocab-list">
+                {vocabRows.map((row) => (
+                  <li key={row.lemma} className="vocab-row">
+                    <span className="vocab-main">
+                      <span className="vocab-lemma jp" lang="ja">
+                        {row.lemma}
+                      </span>
+                      {row.reading && row.reading !== row.lemma && (
+                        <span className="vocab-reading kana" lang="ja">
+                          {row.reading}
+                        </span>
+                      )}
+                      {row.meaning && <span className="vocab-meaning">{row.meaning}</span>}
+                      <span className="vocab-count">×{row.count}</span>
+                    </span>
+                    <span className="vocab-actions">
+                      <button type="button" className="text-btn" onClick={() => openVocabWord(row)}>
+                        看原句
+                      </button>
+                      <button type="button" className="text-btn" onClick={() => library.setKnown(row.lemma, !row.known)}>
+                        {knownButtonLabel(row.known)}
+                      </button>
+                      {row.inDeck ? (
+                        <span className="vocab-decked">{vocabAddLabel(true)}</span>
+                      ) : (
+                        <button type="button" className="text-btn" onClick={() => void addVocabWord(row)}>
+                          {vocabAddLabel(false)}
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         {tokenizer &&
           !showEditor &&
+          !vocabOpen &&
           lines.map((line, index) => {
             if (!visibleSet.has(index)) return null
             const tokens = analyzed[index] ?? []

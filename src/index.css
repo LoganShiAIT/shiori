@@ -509,6 +509,65 @@ button {
   color: var(--brown);
 }
 
+.vocab-index {
+  margin-top: 4px;
+}
+
+.vocab-scope {
+  margin: 0 0 8px;
+}
+
+.vocab-list {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vocab-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+
+.vocab-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  min-width: 0;
+}
+
+.vocab-lemma {
+  font-family: var(--serif);
+  font-size: 22px;
+  line-height: 1.4;
+}
+
+.vocab-reading,
+.vocab-meaning,
+.vocab-count,
+.vocab-decked {
+  color: var(--brown);
+  font-size: 14px;
+}
+
+.vocab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 8px 14px;
+}
+
+.vocab-actions .text-btn {
+  padding: 0;
+}
+
 .script-find {
   margin: 0 0 28px;
 }
