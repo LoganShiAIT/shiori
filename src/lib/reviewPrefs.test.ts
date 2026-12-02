@@ -13,6 +13,7 @@ import {
   contextPieces,
   loadSpeechPrefs,
   reviewKeyAction,
+  reviewKeyWhen,
   saveSpeechPrefs,
   reviewFrontLabel,
   shownFront,
@@ -107,6 +108,12 @@ describe('review keys and undo', () => {
     expect(reviewKeyAction('r', false, false)).toBe('speak')
     expect(reviewKeyAction('Z', true, true)).toBe('undo')
     expect(reviewKeyAction('z', true, false)).toBe('none')
+    for (const key of [' ', '1', '2', '3', '4', 'r', 'R', 'z', 'Z']) {
+      expect(reviewKeyWhen(true, 'BODY', key, true, true)).toBe('none')
+      expect(reviewKeyWhen(false, 'TEXTAREA', key, true, true)).toBe('none')
+    }
+    expect(reviewKeyWhen(false, 'BUTTON', '1', true, true)).toBe('again')
+    expect(reviewKeyWhen(false, 'BUTTON', ' ', false, false)).toBe('flip')
   })
 
   it('puts the card back at its queue index with the FSRS state from before the grade', () => {

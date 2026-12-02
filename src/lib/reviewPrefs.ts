@@ -119,6 +119,24 @@ export function autoSpeechText(
   return line || word
 }
 
+/** Editing a card, or typing in a field, must not grade, flip, speak, or undo. */
+export function reviewKeysSuppressed(editing: boolean, tag: string | null | undefined): boolean {
+  if (editing) return true
+  const name = tag?.toUpperCase() ?? ''
+  return name === 'INPUT' || name === 'TEXTAREA' || name === 'SELECT'
+}
+
+export function reviewKeyWhen(
+  editing: boolean,
+  tag: string | null | undefined,
+  key: string,
+  revealed: boolean,
+  undoReady: boolean,
+): ReturnType<typeof reviewKeyAction> {
+  if (reviewKeysSuppressed(editing, tag)) return 'none'
+  return reviewKeyAction(key, revealed, undoReady)
+}
+
 export function reviewKeyAction(
   key: string,
   revealed: boolean,

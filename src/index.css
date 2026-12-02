@@ -1473,7 +1473,26 @@ button {
 }
 
 .speak-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px 14px;
   text-align: center;
+}
+
+.review-card .speak-line .text-btn {
+  padding: 0;
+  color: var(--brown);
+}
+
+.review-ai {
+  margin-top: 8px;
+}
+
+.review-card .inline-edit {
+  margin-top: 12px;
+  text-align: left;
 }
 
 .card-source,

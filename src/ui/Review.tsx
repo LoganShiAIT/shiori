@@ -46,7 +46,7 @@ import {
   contextPieces,
   loadSpeechPrefs,
   reviewFrontLabel,
-  reviewKeyAction,
+  reviewKeyWhen,
   saveSpeechPrefs,
   shownFront,
   speechRateLabel,
@@ -57,6 +57,23 @@ import {
 import { analyzeLine, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { applyUserReadings, type UserDictEntry } from '../lib/userDict.ts'
 import { useLibrary } from '../state/library.tsx'
+import { CardEdit } from './CardEdit.tsx'
+import type { CardEdits } from '../lib/cards.ts'
+import {
+  browserStore,
+  buildExplainMessages,
+  completeChat,
+  dialogueContext,
+  explanationCacheKey,
+  loadAiSettings,
+  loadExplainCache,
+  parseAiExplanation,
+  readExplainCache,
+  resolveAiSettings,
+  saveExplainCache,
+  writeExplainCache,
+  type AiSections,
+} from '../lib/aiExplain.ts'
 import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
 import { SpeakButton } from './Speak.tsx'
@@ -82,6 +99,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     return ids.length ? new Set(ids) : null
   })
   const [revealed, setRevealed] = useState(false)
+  const [cardEditing, setCardEditing] = useState(false)
   const [index, setIndex] = useState(0)
   const [seen, setSeen] = useState(0)
   const [sessionTotal, setSessionTotal] = useState(0)
@@ -200,17 +218,19 @@ export function Review({ go }: { go: (to: string) => void }) {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      const tag = (event.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+      const tag = (event.target as HTMLElement | null)?.tagName ?? ''
       const lastUndo = undoStack[undoStack.length - 1]
       const ready = canUndo(library.cards, lastUndo) && undoInView(lastUndo, pool)
-      if (event.key === 'Backspace' && ready && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (reviewKeyWhen(cardEditing, tag, event.key, revealed, ready) === 'none' && (cardEditing || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT')) {
+        return
+      }
+      if (event.key === 'Backspace' && ready && !cardEditing && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !event.metaKey && !event.ctrlKey && !event.altKey) {
         event.preventDefault()
         undoLast()
         return
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return
-      const action = reviewKeyAction(event.key, revealed, ready)
+      const action = reviewKeyWhen(cardEditing, tag, event.key, revealed, ready)
       if (action === 'undo') {
         event.preventDefault()
         undoLast()
@@ -597,6 +617,8 @@ export function Review({ go }: { go: (to: string) => void }) {
             }
             onSuspend={() => library.setSuspended(current.id, !current.suspended)}
             onRemoveExample={(index) => library.removeExample(current.id, index)}
+            onEditingChange={setCardEditing}
+            onSaveEdits={(edits) => library.updateCard(current.id, edits)}
           />
           {revealed && (
             <div className="grades">
@@ -641,6 +663,8 @@ function CardFace({
   onNextExample,
   onSuspend,
   onRemoveExample,
+  onEditingChange,
+  onSaveEdits,
   scripts,
 }: {
   card: KnowledgeCard
@@ -658,6 +682,8 @@ function CardFace({
   onNextExample?: () => void
   onSuspend?: () => void
   onRemoveExample?: (index: number) => void
+  onEditingChange?: (editing: boolean) => void
+  onSaveEdits?: (edits: CardEdits) => void
   scripts: ScriptRef[]
 }) {
   const sentence = reviewSentence(card)
@@ -677,9 +703,95 @@ function CardFace({
   const speech = reviewSpeechControls(mode, revealed)
   const surfaceLabel = revealed ? cardSurfaceLabel(card) : null
   const [confirmDrop, setConfirmDrop] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [aiOpen, setAiOpen] = useState(false)
+  const [aiPending, setAiPending] = useState(false)
+  const [aiNote, setAiNote] = useState<string | null>(null)
+  const [aiSections, setAiSections] = useState<AiSections | null>(null)
+  const [aiPlain, setAiPlain] = useState<string | null>(null)
+  const aiCache = useRef(loadExplainCache(browserStore()))
   useEffect(() => {
     setConfirmDrop(false)
+    setEditing(false)
+    setAiOpen(false)
+    setAiPending(false)
+    setAiNote(null)
+    setAiSections(null)
+    setAiPlain(null)
+    onEditingChange?.(false)
   }, [card.id, sentence])
+  function explainCard() {
+    const saved = loadAiSettings(browserStore())
+    const settings = resolveAiSettings(saved, {
+      apiKey: import.meta.env.VITE_LLM_API_KEY,
+      baseUrl: import.meta.env.VITE_LLM_BASE_URL,
+      model: import.meta.env.VITE_LLM_MODEL,
+    })
+    if (!settings) {
+      setAiOpen(true)
+      setAiPending(false)
+      setAiSections(null)
+      setAiPlain(null)
+      setAiNote('先在阅读页的「AI 接口」里配好模型。')
+      return
+    }
+    const script = scripts.find((item) => item.id === card.scriptId)
+    const lines = (script?.lines ?? []).map((line) => {
+      const full = line as { type?: string; speaker?: string; text: string }
+      return { speaker: full.type === 'speech' ? (full.speaker ?? '') : '', text: full.text }
+    })
+    const index = lines.length > 0 ? Math.min(card.lineIndex ?? 0, lines.length - 1) : 0
+    const context = lines.length
+      ? dialogueContext(lines, index)
+      : { before: [], current: { speaker: card.speaker, text: sentence }, after: [] }
+    const surface = card.surface || card.lemma
+    const key = explanationCacheKey(card.scriptId || card.id, card.lineIndex ?? 0, surface, settings.model)
+    const cached = readExplainCache(aiCache.current, key)
+    const apply = (parsed: ReturnType<typeof parseAiExplanation>) => {
+      setAiOpen(true)
+      setAiPending(false)
+      setAiNote(null)
+      setAiPlain(parsed.kind === 'plain' ? parsed.text : null)
+      setAiSections(parsed.kind === 'sections' ? parsed.sections : null)
+    }
+    if (cached) {
+      apply(cached.parsed)
+      return
+    }
+    setAiOpen(true)
+    setAiPending(true)
+    setAiNote(null)
+    setAiSections(null)
+    setAiPlain(null)
+    const messages = buildExplainMessages({
+      surface,
+      lemma: card.lemma,
+      reading: card.reading,
+      pos: '词',
+      before: context.before,
+      current: context.current.text ? context.current : { speaker: card.speaker, text: sentence },
+      after: context.after,
+    })
+    void completeChat(settings, messages).then((result) => {
+      if (!result.ok || !result.content) {
+        setAiPending(false)
+        setAiSections(null)
+        setAiPlain(null)
+        setAiNote(result.ok ? '没有读到讲解。' : result.message)
+        return
+      }
+      const parsed = parseAiExplanation(result.content)
+      if (parsed.kind === 'plain' && !parsed.text) {
+        setAiPending(false)
+        setAiNote('没有读到讲解。')
+        return
+      }
+      writeExplainCache(aiCache.current, key, parsed, new Date().toISOString())
+      saveExplainCache(browserStore(), aiCache.current)
+      apply(parsed)
+    })
+  }
+
   const sentenceNode =
     revealed && tokens.length > 0 ? (
       <RubyLine tokens={tokens} selected={null} saved={saved} known={known} furigana={furigana} onSelect={() => undefined} />
@@ -744,8 +856,25 @@ function CardFace({
         </p>
       )}
       {surfaceLabel && <p className="card-surface">{surfaceLabel}</p>}
-      {plan.meaning && <p className="card-meaning">{card.meaning}</p>}
-      {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
+      {revealed && editing && onSaveEdits ? (
+        <CardEdit
+          card={card}
+          onSave={(edits) => {
+            onSaveEdits(edits)
+            setEditing(false)
+            onEditingChange?.(false)
+          }}
+          onCancel={() => {
+            setEditing(false)
+            onEditingChange?.(false)
+          }}
+        />
+      ) : (
+        <>
+          {plan.meaning && <p className="card-meaning">{card.meaning}</p>}
+          {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
+        </>
+      )}
       {plan.cloze && (
         <div className={plan.lemma && card.kind !== 'sentence' ? 'card-sentence jp' : 'card-sentence is-hero jp'} lang="ja">
           {card.kind === 'sentence' ? (
@@ -788,10 +917,44 @@ function CardFace({
             }
             label="读这句"
           />
+          {revealed && (
+            <button type="button" className="text-btn" onClick={explainCard}>
+              AI 讲解
+            </button>
+          )}
         </div>
       )}
-      {revealed && card.explanation && (
+      {revealed && card.explanation && !editing && (
         <p className="card-explain">{explanationWithMeaning(card.explanation, card.meaning)}</p>
+      )}
+      {revealed && aiOpen && (
+        <div className="review-ai">
+          {aiPending && <p className="ai-note">正在生成语境讲解…</p>}
+          {aiNote && <p className="ai-note">{aiNote}</p>}
+          {aiSections && (
+            <div className="ai-sections">
+              {aiSections.gloss && (
+                <section>
+                  <h3>语境释义</h3>
+                  <p>{aiSections.gloss}</p>
+                </section>
+              )}
+              {aiSections.sense && (
+                <section>
+                  <h3>句意与语气</h3>
+                  <p>{aiSections.sense}</p>
+                </section>
+              )}
+              {aiSections.grammar && (
+                <section>
+                  <h3>语法拆解</h3>
+                  <p>{aiSections.grammar}</p>
+                </section>
+              )}
+            </div>
+          )}
+          {aiPlain && !aiSections && <p className="ai-note">{aiPlain}</p>}
+        </div>
       )}
       {meta && <p className="card-meta">{meta}</p>}
       {(onOpenSource && sourceJump) || (onReturn && returnHref) || onSuspend || !revealed ? (
@@ -819,6 +982,18 @@ function CardFace({
           {revealed && onSuspend && (
             <button type="button" className="text-btn card-source" onClick={onSuspend}>
               {card.suspended ? '恢复' : '搁置'}
+            </button>
+          )}
+          {revealed && onSaveEdits && !editing && (
+            <button
+              type="button"
+              className="text-btn card-source"
+              onClick={() => {
+                setEditing(true)
+                onEditingChange?.(true)
+              }}
+            >
+              改卡
             </button>
           )}
           {!revealed && (
