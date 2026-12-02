@@ -153,6 +153,15 @@ import {
 } from '../lib/aiExplain.ts'
 import { browserClipboard } from '../lib/ports.ts'
 import { browserSpeech, haltSpeech, readingSpeech, speakText } from '../lib/speech.ts'
+import {
+  NO_JA_VOICES,
+  VOICE_CAST_LABEL,
+  assignCharacterVoice,
+  assignedVoice,
+  loadCharacterVoices,
+  saveCharacterVoices,
+} from '../lib/characterVoices.ts'
+import { DEFAULT_VOICE_LABEL, listJapaneseVoices, type VoiceOption } from '../lib/voice.ts'
 import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { DICT_REMOVE, DICT_STATUS, applyUserReadings, dictionarySaveLabel, entryTerm, preferredGloss } from '../lib/userDict.ts'
 import {
@@ -244,6 +253,9 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [focus, setFocus] = useState(false)
   const [pins, setPins] = useState(() => loadPins(browserPrefStore()))
   const [lastSentences, setLastSentences] = useState(() => loadLastSentences(browserPrefStore()))
+  const [castOpen, setCastOpen] = useState(false)
+  const [cast, setCast] = useState(() => loadCharacterVoices(browserPrefStore()))
+  const [jaVoices, setJaVoices] = useState<VoiceOption[]>(() => listJapaneseVoices())
   const readPin = useRef<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
@@ -399,6 +411,10 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const audible = useMemo(() => audibleIndexes(lines, visibleIndexes), [lines, visibleIndexes])
   const linesRef = useRef(lines)
   linesRef.current = lines
+  const castRef = useRef(cast)
+  castRef.current = cast
+  const scriptKeyRef = useRef(scriptKey)
+  scriptKeyRef.current = scriptKey
   const holdScroll = useRef(false)
 
   function toggleBookmark(line: number) {
@@ -543,8 +559,10 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     const node = document.querySelector<HTMLElement>(`[data-line="${index}"]`)
     node?.scrollIntoView({ behavior: scrollBehavior(prefersReducedMotion()), block: 'nearest' })
     let spoke = false
+    const line = linesRef.current[index]
+    const speaker = line?.type === 'speech' ? line.speaker : ''
     try {
-      spoke = speakText(browserSpeech(), linesRef.current[index]?.text ?? '', {
+      spoke = speakText(browserSpeech(assignedVoice(castRef.current, scriptKeyRef.current ?? '', speaker)), line?.text ?? '', {
         onend: () => {
           if (readSession.current !== session || readOffset.current !== offset) return
           const following = advanceRead(readQueue.current, index)
@@ -586,6 +604,34 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     if (start == null) return
     playFrom(start)
   }
+
+  function voiceOf(line: { type: string; speaker?: string } | undefined): string {
+    const name = line?.type === 'speech' ? (line.speaker ?? '') : ''
+    return assignedVoice(cast, scriptKey ?? '', name)
+  }
+
+  function chooseCastVoice(name: string, uri: string) {
+    if (!scriptKey) return
+    const next = saveCharacterVoices(browserPrefStore(), assignCharacterVoice(cast, scriptKey, name, uri))
+    setCast(next)
+    try {
+      speakText(browserSpeech(uri), 'しおり')
+    } catch {
+      /* this browser has no voice */
+    }
+  }
+
+  useEffect(() => {
+    const refresh = () => setJaVoices(listJapaneseVoices())
+    refresh()
+    const synth = window.speechSynthesis
+    synth?.addEventListener?.('voiceschanged', refresh)
+    const later = window.setTimeout(refresh, 300)
+    return () => {
+      synth?.removeEventListener?.('voiceschanged', refresh)
+      window.clearTimeout(later)
+    }
+  }, [])
 
   useEffect(() => {
     readSession.current += 1
@@ -1356,8 +1402,9 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       if (action === 'speak-word' || action === 'speak-line') {
         if (!activeToken || !activeLine) return
         const text = action === 'speak-line' ? activeLine.text : readingSpeech(shownReading, activeToken.lemma)
+        const speaker = activeLine.type === 'speech' ? activeLine.speaker : ''
         try {
-          speakText(browserSpeech(), text)
+          speakText(browserSpeech(assignedVoice(cast, scriptKey ?? '', speaker)), text)
         } catch {
           /* no voice in this browser */
         }
@@ -1859,6 +1906,15 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   {readingLine != null && <span className="read-progress">{readProgress(audible, readingLine)}</span>}
                 </>
               )}
+              {speakers.length > 0 && (
+                <button
+                  type="button"
+                  className={castOpen ? 'text-btn is-active' : 'text-btn'}
+                  onClick={() => setCastOpen((open) => !open)}
+                >
+                  {VOICE_CAST_LABEL}
+                </button>
+              )}
               <button
                 type="button"
                 className="text-btn"
@@ -1900,6 +1956,34 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 专注
               </button>
             </p>
+          )}
+          {castOpen && speakers.length > 0 && !showEditor && (
+            <div className="voice-cast">
+              {speakers.map((name) => {
+                const chosen = assignedVoice(cast, scriptKey ?? '', name)
+                return (
+                  <p key={name} className="voice-cast-row">
+                    <span className="voice-cast-name jp" lang="ja">
+                      {name}
+                    </span>
+                    <select
+                      className="quiet-select"
+                      aria-label={`${name}的音色`}
+                      value={jaVoices.some((voice) => voice.voiceURI === chosen) ? chosen : ''}
+                      onChange={(event) => chooseCastVoice(name, event.target.value)}
+                    >
+                      <option value="">{DEFAULT_VOICE_LABEL}</option>
+                      {jaVoices.map((voice) => (
+                        <option key={voice.voiceURI} value={voice.voiceURI}>
+                          {voice.name}
+                        </option>
+                      ))}
+                    </select>
+                  </p>
+                )
+              })}
+              {jaVoices.length === 0 && <p className="voice-cast-note">{NO_JA_VOICES}</p>}
+            </div>
           )}
           {tocOpen && chapters.length >= 2 && (
             <ol className="chapter-toc">
@@ -2350,7 +2434,11 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 <h2 className="lemma jp" lang="ja">
                   {phrase.text}
                 </h2>
-                <SpeakButton text={readingSpeech(phraseReading || phrase.reading, phrase.text)} label="朗读" />
+                <SpeakButton
+                  text={readingSpeech(phraseReading || phrase.reading, phrase.text)}
+                  label="朗读"
+                  voiceURI={voiceOf(lines[phrase.line])}
+                />
               </div>
               <label className="phrase-field">
                 <span>读音</span>
@@ -2380,6 +2468,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                       : (lines[phrase.line]?.text ?? '')
                   }
                   label="读这句"
+                  voiceURI={voiceOf(lines[phrase.line])}
                 />
                 <button type="button" className="text-btn" onClick={() => toggleLineTranslation(phrase.line)}>
                   {translateButtonLabel(
@@ -2427,7 +2516,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 <h2 className="lemma jp" lang="ja">
                   {activeToken.lemma}
                 </h2>
-                <SpeakButton text={readingSpeech(shownReading, activeToken.lemma)} label="朗读" />
+                <SpeakButton text={readingSpeech(shownReading, activeToken.lemma)} label="朗读" voiceURI={voiceOf(activeLine)} />
               </div>
               {shownReading && shownReading !== activeToken.lemma && (
                 <p className="reading kana" lang="ja">
@@ -2595,6 +2684,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                         : activeLine.text
                   }
                   label="读这句"
+                  voiceURI={voiceOf(activeLine)}
                 />
                 {selected && (
                   <button type="button" className="text-btn" onClick={() => toggleLineTranslation(selected.line)}>

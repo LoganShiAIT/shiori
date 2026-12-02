@@ -3,6 +3,7 @@ import { TSV_SUCCESS, downloadText, parseAnkiTsv, toAnkiTsv } from '../lib/anki.
 import { APKG_EMPTY, APKG_PACKING, apkgDeckName, buildApkgFile, downloadBytes, type ApkgCard } from '../lib/ankiApkg.ts'
 import { backupReadSummary, exportBackup, parseBackup } from '../lib/backup.ts'
 import { loadToday, todayLine } from '../lib/today.ts'
+import { loadCharacterVoices, mergeCharacterVoices, saveCharacterVoices } from '../lib/characterVoices.ts'
 import { cardRemovePrompt } from '../lib/cards.ts'
 import { deckRowFinding, dueReviewHref, dueTodayLabel, reviewHref } from '../lib/deckActions.ts'
 import {
@@ -120,6 +121,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
         pins: loadPins(browserPrefStore()),
         lastSentences: loadLastSentences(browserPrefStore()),
         today: loadToday(browserPrefStore()),
+        characterVoices: loadCharacterVoices(browserPrefStore()),
       },
       new Date(),
     )
@@ -142,6 +144,10 @@ export function Decks({ go }: { go: (to: string) => void }) {
       saveMarks(browserPrefStore(), mergeMarks(loadMarks(browserPrefStore()), parsed.backup.marks))
       savePins(browserPrefStore(), mergePins(loadPins(browserPrefStore()), parsed.backup.pins))
       saveLastSentences(browserPrefStore(), mergeLastSentences(loadLastSentences(browserPrefStore()), parsed.backup.lastSentences))
+      saveCharacterVoices(
+        browserPrefStore(),
+        mergeCharacterVoices(loadCharacterVoices(browserPrefStore()), parsed.backup.characterVoices),
+      )
       setNotice(backupReadSummary(parsed.backup))
     } catch {
       setNotice('没有读到备份。')

@@ -7,6 +7,7 @@ import { PASTE_TITLE, type StoredScript } from './paste.ts'
 import { mergeMarks, normalizeMarks, type MarkBook } from './reading.ts'
 import { mergeLastSentences, mergePins, normalizeLastSentences, normalizePins } from './manuscriptPlace.ts'
 import { inferToday, mergeToday, normalizeToday, type TodayLog } from './today.ts'
+import { mergeCharacterVoices, normalizeCharacterVoices, type CharacterVoices } from './characterVoices.ts'
 
 export type ShioriBackup = {
   version: 1
@@ -21,6 +22,7 @@ export type ShioriBackup = {
   pins: string[]
   lastSentences: Record<string, number>
   today: TodayLog
+  characterVoices: CharacterVoices
 }
 
 export type LibrarySnapshot = {
@@ -34,6 +36,7 @@ export type LibrarySnapshot = {
   pins?: string[]
   lastSentences?: Record<string, number>
   today?: TodayLog
+  characterVoices?: CharacterVoices
 }
 
 export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup {
@@ -50,6 +53,7 @@ export function exportBackup(snapshot: LibrarySnapshot, now: Date): ShioriBackup
     pins: normalizePins(snapshot.pins),
     lastSentences: normalizeLastSentences(snapshot.lastSentences),
     today: snapshot.today ? normalizeToday(snapshot.today, now) : inferToday(snapshot.cards, now),
+    characterVoices: normalizeCharacterVoices(snapshot.characterVoices),
   }
 }
 
@@ -82,6 +86,7 @@ export function parseBackup(text: string): { ok: true; backup: ShioriBackup } | 
       pins: normalizePins(record.pins),
       lastSentences: normalizeLastSentences(record.lastSentences),
       today: record.today ? normalizeToday(record.today, new Date()) : inferToday(record.cards, new Date()),
+      characterVoices: normalizeCharacterVoices(record.characterVoices),
     },
   }
 }
@@ -178,5 +183,6 @@ export function mergeBackup(current: LibrarySnapshot, incoming: ShioriBackup): L
     pins: mergePins(current.pins ?? [], incoming.pins ?? []),
     lastSentences: mergeLastSentences(current.lastSentences, incoming.lastSentences),
     today: mergeToday(current.today, incoming.today, new Date()),
+    characterVoices: mergeCharacterVoices(current.characterVoices, incoming.characterVoices),
   }
 }

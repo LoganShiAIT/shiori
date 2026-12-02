@@ -10,8 +10,8 @@ import {
   subscribeSpeech,
 } from '../lib/speech.ts'
 
-export function SpeakButton({ text, label }: { text: string; label: '朗读' | '读这句' }) {
-  const sink = browserSpeech()
+export function SpeakButton({ text, label, voiceURI = '' }: { text: string; label: '朗读' | '读这句'; voiceURI?: string }) {
+  const sink = browserSpeech(voiceURI)
   const id = `${label}:${text}`
   const [phase, setPhase] = useState(getSpeechPhase())
   useEffect(() => subscribeSpeech(() => setPhase(getSpeechPhase())), [])

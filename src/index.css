@@ -634,6 +634,7 @@ html[data-focus='on'] .frame {
 .reader.is-focus .reader-hint,
 .reader.is-focus .script-find,
 .reader.is-focus .resume-row,
+.reader.is-focus .voice-cast,
 .reader.is-focus .script-tools,
 .reader.is-focus .script-blurb,
 .reader.is-focus .chapter-toc,
@@ -777,6 +778,44 @@ html[data-focus='on'] .frame {
 .resume-row .text-btn {
   padding: 0;
   color: var(--brown);
+}
+
+.voice-cast {
+  margin: -8px 0 18px;
+  max-width: 32em;
+}
+
+.voice-cast-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.voice-cast-row:first-child {
+  border-top: 1px solid var(--rule);
+}
+
+.voice-cast-name {
+  color: var(--ink);
+  font-size: 15px;
+}
+
+.voice-cast .quiet-select {
+  max-width: 12em;
+  color: var(--ink);
+  background: transparent;
+}
+
+.voice-cast-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  color: var(--ink-faint);
 }
 
 .vocab-index {

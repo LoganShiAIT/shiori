@@ -43,6 +43,7 @@ import {
 } from '../lib/study.ts'
 import { dropHardCard, hardRecapCopy, hardWordRows, noteHardCard } from '../lib/hardRecap.ts'
 import { todayLine } from '../lib/today.ts'
+import { loadCharacterVoices, voiceForReview } from '../lib/characterVoices.ts'
 import { placeSnoozed, snoozeHint, snoozeIsLast } from '../lib/reviewQueue.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
@@ -246,7 +247,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       sentence: reviewSentence(current),
     })
     try {
-      speakText(browserSpeech(), text)
+      speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
     } catch {
       /* no voice in this browser */
     }
@@ -264,7 +265,7 @@ export function Review({ go }: { go: (to: string) => void }) {
       sentence: reviewSentence(current),
     })
     try {
-      speakText(browserSpeech(), text)
+      speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
     } catch {
       /* no voice in this browser */
     }
@@ -316,7 +317,7 @@ export function Review({ go }: { go: (to: string) => void }) {
           sentence: reviewSentence(current),
         })
         try {
-          speakText(browserSpeech(), text)
+          speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
         } catch {
           /* no voice in this browser */
         }
@@ -850,7 +851,7 @@ export function Review({ go }: { go: (to: string) => void }) {
                 sentence: reviewSentence(current),
               })
               try {
-                speakText(browserSpeech(), text)
+                speakText(browserSpeech(voiceForReview(loadCharacterVoices(browserPrefStore()), current)), text)
               } catch {
                 /* no voice in this browser */
               }

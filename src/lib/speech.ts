@@ -159,7 +159,8 @@ export function endSpeech(id: string): void {
   setPhase(reduceSpeech(phase, { type: 'end', id }))
 }
 
-export function browserSpeech(): SpeechSink | null {
+/** A preferred URI wins when that Japanese voice is still installed. Otherwise the global voice. */
+export function browserSpeech(preferred?: string): SpeechSink | null {
   if (typeof window === 'undefined') return null
   const synth = window.speechSynthesis
   if (!synth || typeof synth.speak !== 'function' || typeof SpeechSynthesisUtterance === 'undefined') return null
@@ -170,7 +171,10 @@ export function browserSpeech(): SpeechSink | null {
         const next = new SpeechSynthesisUtterance(utterance.text)
         let voice = null
         try {
-          voice = resolveVoice(synth.getVoices?.() ?? [], loadVoiceURI(browserPrefStore()))
+          const installed = synth.getVoices?.() ?? []
+          const globalURI = loadVoiceURI(browserPrefStore())
+          const wanted = preferred == null ? globalURI : preferred
+          voice = resolveVoice(installed, wanted) ?? (preferred == null ? null : resolveVoice(installed, globalURI))
         } catch {
           voice = null
         }
