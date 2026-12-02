@@ -1105,6 +1105,19 @@ button {
   color: var(--brown);
 }
 
+.known-row {
+  display: flex;
+  align-items: baseline;
+  margin: 14px 0 0;
+}
+
+.known-note {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--brown);
+}
+
 .card-actions {
   display: flex;
   flex-wrap: wrap;

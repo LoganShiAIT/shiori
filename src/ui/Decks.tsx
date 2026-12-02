@@ -72,6 +72,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
           sitting: library.sitting,
           chosenDeckId: library.chosenDeckId,
         },
+        knownWords: library.knownWords,
       },
       new Date(),
     )

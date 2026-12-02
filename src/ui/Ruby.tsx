@@ -7,6 +7,7 @@ export function RubyLine({
   tokens,
   selected,
   saved,
+  known,
   furigana = 'all',
   blank = null,
   onSelect,
@@ -14,6 +15,7 @@ export function RubyLine({
   tokens: AnalyzedToken[]
   selected: number | null
   saved?: ReadonlySet<string>
+  known?: ReadonlySet<string>
   furigana?: FuriganaMode
   blank?: ClozeSpan | null
   onSelect: (index: number) => void
@@ -37,7 +39,7 @@ export function RubyLine({
           const mark = marks[index] ?? 'text'
           if (mark === 'skip') return null
           if (mark === 'blank') return <span key={index} className="blank" />
-          const rubyOn = reviewRuby(mark, furigana, token.lemma, saved ?? new Set())
+          const rubyOn = reviewRuby(mark, furigana, token.lemma, known ?? saved ?? new Set())
           const body = token.segments.map((segment, segIndex) =>
             segment.ruby && rubyOn ? (
               <ruby key={segIndex}>

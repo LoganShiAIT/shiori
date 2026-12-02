@@ -38,7 +38,8 @@ export function moveSelection(spots: WordSpot[], current: WordSpot | null, direc
 export function readerKeyAction(
   key: string,
   saved: boolean,
-): 'prev' | 'next' | 'add' | 'clear' | 'none' {
+): 'prev' | 'next' | 'add' | 'known' | 'clear' | 'none' {
+  if (key === 'K') return 'known'
   if (key === 'ArrowLeft' || key === 'j') return 'prev'
   if (key === 'ArrowRight' || key === 'k') return 'next'
   if (key === 'Enter') return saved ? 'none' : 'add'
@@ -251,10 +252,15 @@ export function batchLabel(count: number, deckName: string): string {
   return `将加入 ${count} 张`
 }
 
-export const READER_HINT = '← → 选词 · Enter 加入 · Esc 取消'
+export const READER_HINT = '← → 选词 · Enter 加入 · K 已熟 · Esc 取消'
 
-export function planBatch(lines: BatchLine[], cards: KnowledgeCard[], deckId: string): CardDraft[] {
-  const seen = savedLemmas(cards, deckId)
+export function planBatch(
+  lines: BatchLine[],
+  cards: KnowledgeCard[],
+  deckId: string,
+  known: ReadonlySet<string> = new Set(),
+): CardDraft[] {
+  const seen = new Set<string>([...savedLemmas(cards, deckId), ...known])
   const drafts: CardDraft[] = []
   for (const line of lines) {
     line.tokens.forEach((token, index) => {

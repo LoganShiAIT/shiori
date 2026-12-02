@@ -4,6 +4,7 @@ import type { KnowledgeCard } from './cards.ts'
 import type { StoredSitting } from './deckActions.ts'
 import type { StoredScript } from './paste.ts'
 import { normalizeFurigana, DEFAULT_FURIGANA, type FuriganaMode } from './furiganaMode.ts'
+import { normalizeKnownList } from './known.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from './study.ts'
 
 export type Deck = {
@@ -39,6 +40,10 @@ type ShioriSchema = {
     key: string
     value: StoredScript
   }
+  known: {
+    key: string
+    value: { id: 'main'; lemmas: string[] }
+  }
 }
 
 export function normalizeChosenDeckId(value: unknown): string {
@@ -69,7 +74,7 @@ export function normalizeStudyMode(value: unknown): StudyMode {
 }
 
 export interface CardStore {
-  load(): Promise<{ decks: Deck[]; cards: KnowledgeCard[]; prefs: ShioriPrefs; scripts: StoredScript[] }>
+  load(): Promise<{ decks: Deck[]; cards: KnowledgeCard[]; prefs: ShioriPrefs; scripts: StoredScript[]; knownWords: string[] }>
   saveDeck(deck: Deck): Promise<void>
   deleteDeck(id: string): Promise<void>
   saveCard(card: KnowledgeCard): Promise<void>
@@ -77,6 +82,7 @@ export interface CardStore {
   savePrefs(prefs: ShioriPrefs): Promise<void>
   saveScript(script: StoredScript): Promise<void>
   deleteScript(id: string): Promise<void>
+  saveKnown(lemmas: readonly string[]): Promise<void>
 }
 
 export function defaultDeck(now = new Date()): Deck {
@@ -88,10 +94,11 @@ export function memoryStore(seed = true): CardStore {
   const cards = new Map<string, KnowledgeCard>()
   const scripts = new Map<string, StoredScript>()
   let prefs = defaultPrefs()
+  let knownWords: string[] = []
   if (seed) decks.set(DEFAULT_DECK_ID, defaultDeck())
   return {
     async load() {
-      return { decks: [...decks.values()], cards: [...cards.values()], prefs, scripts: [...scripts.values()] }
+      return { decks: [...decks.values()], cards: [...cards.values()], prefs, scripts: [...scripts.values()], knownWords }
     },
     async saveDeck(deck) {
       decks.set(deck.id, deck)
@@ -120,6 +127,9 @@ export function memoryStore(seed = true): CardStore {
     async deleteScript(id) {
       scripts.delete(id)
     },
+    async saveKnown(lemmas) {
+      knownWords = normalizeKnownList(lemmas)
+    },
   }
 }
 
@@ -135,7 +145,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
     return { store: memoryStore(), persistent: false }
   }
   try {
-    const db = await openDB<ShioriSchema>('shiori', 3, {
+    const db = await openDB<ShioriSchema>('shiori', 4, {
       upgrade(database, oldVersion) {
         if (oldVersion < 1) {
           database.createObjectStore('decks', { keyPath: 'id' })
@@ -144,16 +154,18 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
         }
         if (oldVersion < 2) database.createObjectStore('prefs', { keyPath: 'id' })
         if (oldVersion < 3) database.createObjectStore('scripts', { keyPath: 'id' })
+        if (oldVersion < 4) database.createObjectStore('known', { keyPath: 'id' })
       },
     })
     await ensureDeck(db)
     const store: CardStore = {
       async load() {
-        const [decks, cards, stored, scripts] = await Promise.all([
+        const [decks, cards, stored, scripts, known] = await Promise.all([
           db.getAll('decks'),
           db.getAll('cards'),
           db.get('prefs', 'main'),
           db.getAll('scripts'),
+          db.get('known', 'main'),
         ])
         const prefs = stored
           ? {
@@ -165,7 +177,7 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
               chosenDeckId: normalizeChosenDeckId(stored.chosenDeckId),
             }
           : defaultPrefs()
-        return { decks, cards, prefs, scripts }
+        return { decks, cards, prefs, scripts, knownWords: normalizeKnownList(known?.lemmas) }
       },
       async saveDeck(deck) {
         await db.put('decks', deck)
@@ -193,6 +205,9 @@ export async function openCardStore(): Promise<{ store: CardStore; persistent: b
       },
       async deleteScript(id) {
         await db.delete('scripts', id)
+      },
+      async saveKnown(lemmas) {
+        await db.put('known', { id: 'main', lemmas: normalizeKnownList(lemmas) })
       },
     }
     return { store, persistent: true }

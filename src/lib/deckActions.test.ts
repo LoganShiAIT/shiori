@@ -126,10 +126,11 @@ describe('planBatch', () => {
     expect(readerKeyAction('ArrowRight', false)).toBe('next')
     expect(readerKeyAction('j', true)).toBe('prev')
     expect(readerKeyAction('k', false)).toBe('next')
+    expect(readerKeyAction('K', false)).toBe('known')
     expect(readerKeyAction('Enter', false)).toBe('add')
     expect(readerKeyAction('Enter', true)).toBe('none')
     expect(readerKeyAction('Escape', false)).toBe('clear')
-    expect(READER_HINT).toBe('← → 选词 · Enter 加入 · Esc 取消')
+    expect(READER_HINT).toBe('← → 选词 · Enter 加入 · K 已熟 · Esc 取消')
   })
 
   it('counts only new content words and does nothing when they are already saved', () => {

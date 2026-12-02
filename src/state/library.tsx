@@ -23,6 +23,7 @@ import { reviseCardsForScript, type StoredScript } from '../lib/paste.ts'
 import type { GradeName } from '../lib/schedule.ts'
 import { DEFAULT_DECK_ID } from '../data/lexicon.ts'
 import { DEFAULT_FURIGANA, type FuriganaMode } from '../lib/furiganaMode.ts'
+import { withKnown } from '../lib/known.ts'
 import { DEFAULT_STUDY_MODE, type StudyMode } from '../lib/study.ts'
 
 type LibraryApi = {
@@ -58,6 +59,8 @@ type LibraryApi = {
   setLastScriptId: (id: string | null) => void
   chosenDeckId: string
   setChosenDeckId: (id: string) => void
+  knownWords: string[]
+  setKnown: (lemma: string, known: boolean) => void
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null)
@@ -73,9 +76,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [chosenDeckId, setChosenDeckIdState] = useState(DEFAULT_DECK_ID)
   const [scripts, setScripts] = useState<StoredScript[]>([])
   const [sitting, setSittingState] = useState<StoredSitting | null>(null)
+  const [knownWords, setKnownWords] = useState<string[]>([])
   const storeRef = useRef<CardStore | null>(null)
   const cardsRef = useRef(cards)
   const scriptsRef = useRef(scripts)
+  const knownRef = useRef(knownWords)
   const prefsRef = useRef<ShioriPrefs>(defaultPrefs())
   useEffect(() => {
     cardsRef.current = cards
@@ -83,6 +88,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     scriptsRef.current = scripts
   }, [scripts])
+  useEffect(() => {
+    knownRef.current = knownWords
+  }, [knownWords])
 
   useEffect(() => {
     let cancel = false
@@ -101,6 +109,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           setChosenDeckIdState(data.prefs.chosenDeckId)
           setSittingState(data.prefs.sitting)
           setScripts(data.scripts)
+          knownRef.current = data.knownWords
+          setKnownWords(data.knownWords)
           setPersistent(stored)
           setReady(true)
         })
@@ -180,17 +190,20 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const applySnapshot = useCallback(async (backup: ShioriBackup) => {
     const merged = mergeBackup(
-      { decks, cards: cardsRef.current, scripts, prefs: prefsRef.current },
+      { decks, cards: cardsRef.current, scripts, prefs: prefsRef.current, knownWords: knownRef.current },
       backup,
     )
     setDecks(merged.decks)
     setCards(merged.cards)
     setScripts(merged.scripts)
     setChosenDeckIdState(merged.prefs.chosenDeckId)
+    knownRef.current = merged.knownWords
+    setKnownWords(merged.knownWords)
     const nextPrefs = { ...prefsRef.current, chosenDeckId: merged.prefs.chosenDeckId }
     prefsRef.current = nextPrefs
     cardsRef.current = merged.cards
     await storeRef.current?.savePrefs(nextPrefs)
+    await storeRef.current?.saveKnown(merged.knownWords)
     for (const deck of merged.decks) await storeRef.current?.saveDeck(deck)
     for (const card of merged.cards) await storeRef.current?.saveCard(card)
     for (const script of merged.scripts) await storeRef.current?.saveScript(script)
@@ -315,6 +328,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.savePrefs(next)
   }, [])
 
+  const setKnown = useCallback((lemma: string, known: boolean) => {
+    const next = withKnown(knownRef.current, lemma, known)
+    knownRef.current = next
+    setKnownWords(next)
+    void storeRef.current?.saveKnown(next)
+  }, [])
+
   const setLastScriptId = useCallback((id: string | null) => {
     const next = { ...prefsRef.current, lastScriptId: id }
     prefsRef.current = next
@@ -356,6 +376,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setLastScriptId,
       chosenDeckId,
       setChosenDeckId,
+      knownWords,
+      setKnown,
     }),
     [
       ready,
@@ -390,6 +412,8 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       setLastScriptId,
       chosenDeckId,
       setChosenDeckId,
+      knownWords,
+      setKnown,
     ],
   )
 

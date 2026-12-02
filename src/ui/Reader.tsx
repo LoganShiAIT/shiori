@@ -16,6 +16,7 @@ import {
   type CardExample,
 } from '../lib/cards.ts'
 import { batchLabel, contentSpots, deckWord, dueHint, glossPrimaryLabel, moveSelection, planBatch, READER_HINT, readerKeyAction, savedLemmas } from '../lib/deckActions.ts'
+import { isMasteredLemma, knownButtonLabel, knownLemma, knownLemmas, knownStatusLine } from '../lib/known.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
@@ -582,6 +583,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
     }
   }, [selected, activeToken, activeLine, aiSaved, retell, lines, sample?.id, savedScript?.id, localMeaning, entry])
   const saved = useMemo(() => savedLemmas(library.cards, activeDeckId), [library.cards, activeDeckId])
+  const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
   const batch = useMemo(
     () =>
       planBatch(
@@ -601,9 +603,18 @@ export function Reader({ go }: { go: (to: string) => void }) {
         })),
         library.cards,
         activeDeckId,
+        known,
       ),
-    [lines, analyzed, library.cards, activeDeckId, sample?.title, sample?.id, savedScript, draftTitle],
+    [lines, analyzed, library.cards, activeDeckId, sample?.title, sample?.id, savedScript, draftTitle, known],
   )
+  const manualKnown = Boolean(activeToken && library.knownWords.includes(knownLemma(activeToken.lemma)))
+  const knownNote = activeToken
+    ? knownStatusLine({
+        manual: manualKnown,
+        inDeck: Boolean(deckWord(library.cards, activeDeckId, activeToken.lemma)),
+        mastered: isMasteredLemma(activeToken.lemma, library.cards),
+      })
+    : null
   const savedCard = activeToken ? deckWord(library.cards, activeDeckId, activeToken.lemma) : undefined
   const wordSaved = Boolean(savedCard)
   const savedDue = savedCard ? dueHint(savedCard.fsrs.due, new Date()) : null
@@ -648,7 +659,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       const action = readerKeyAction(event.key, wordSaved)
       if (action === 'none') return
+      if (action === 'known' && (event.metaKey || event.ctrlKey || event.altKey)) return
       event.preventDefault()
+      if (action === 'known') {
+        if (activeToken) library.setKnown(activeToken.lemma, !manualKnown)
+        return
+      }
       if (action === 'clear') {
         if (editingCard) setEditingCard(false)
         else setSelected(null)
@@ -954,6 +970,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                   <RubyLine
                     tokens={tokens}
                     saved={saved}
+                    known={known}
                     furigana={library.furigana}
                     selected={selected?.line === index ? selected.token : null}
                     onSelect={(token) => setSelected({ line: index, token })}
@@ -971,6 +988,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                     <RubyLine
                       tokens={tokens}
                       saved={saved}
+                      known={known}
                       furigana={library.furigana}
                       selected={selected?.line === index ? selected.token : null}
                       onSelect={(token) => setSelected({ line: index, token })}
@@ -984,6 +1002,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 <RubyLine
                   tokens={tokens}
                   saved={saved}
+                  known={known}
                   furigana={library.furigana}
                   selected={selected?.line === index ? selected.token : null}
                   onSelect={(token) => setSelected({ line: index, token })}
@@ -1063,6 +1082,12 @@ export function Reader({ go }: { go: (to: string) => void }) {
                 </p>
               )}
               <p className="meaning">{glossLine(activeToken, entry?.meanings)}</p>
+              <p className="known-row">
+                <button type="button" className="text-btn" onClick={() => library.setKnown(activeToken.lemma, !manualKnown)}>
+                  {knownButtonLabel(manualKnown)}
+                </button>
+              </p>
+              {knownNote && <p className="known-note">{knownNote}</p>}
               <p className="quote jp" lang="ja">
                 <PhraseText text={savedCard && listedExamples(savedCard).length > 1 ? reviewSentence(savedCard) : activeLine.text} />
               </p>

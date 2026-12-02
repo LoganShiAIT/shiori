@@ -48,6 +48,7 @@ describe('backup', () => {
           },
         ],
         prefs: { ...defaultPrefs(), furigana: 'off' },
+        knownWords: [],
       },
       now,
     )
@@ -59,6 +60,7 @@ describe('backup', () => {
     expect(file.cards[0]?.suspended).toBe(true)
     expect(file.prefs.furigana).toBe('off')
     expect(file.scripts[0]?.sourceText).toBe('朝の駅。')
+    expect(file.knownWords).toEqual([])
     const round = JSON.parse(JSON.stringify(file)) as typeof file
     expect(round.cards[0]?.suspended).toBe(true)
     expect(round.prefs.furigana).toBe('off')
@@ -73,7 +75,7 @@ describe('backup', () => {
     const fresh = card('空', incomingDeck.id, 0)
     fresh.id = 'card-空'
     const merged = mergeBackup(
-      { decks: [deck], cards: [local], scripts: [], prefs: { ...defaultPrefs(), studyMode: 'gloss' } },
+      { decks: [deck], cards: [local], scripts: [], prefs: { ...defaultPrefs(), studyMode: 'gloss' }, knownWords: [] },
       {
         version: 1,
         exportedAt: now.toISOString(),
@@ -91,6 +93,7 @@ describe('backup', () => {
           },
         ],
         prefs: defaultPrefs(),
+        knownWords: [],
       },
     )
     const kept = merged.cards.find((item) => item.lemma === '手紙')
@@ -102,7 +105,7 @@ describe('backup', () => {
     expect(merged.scripts).toHaveLength(1)
     expect(merged.prefs.studyMode).toBe('gloss')
     const restored = mergeBackup(
-      { decks: [deck], cards: [local], scripts: [], prefs: { ...defaultPrefs(), studyMode: 'gloss', chosenDeckId: 'shiori' } },
+      { decks: [deck], cards: [local], scripts: [], prefs: { ...defaultPrefs(), studyMode: 'gloss', chosenDeckId: 'shiori' }, knownWords: [] },
       {
         version: 1,
         exportedAt: now.toISOString(),
@@ -110,6 +113,7 @@ describe('backup', () => {
         cards: [],
         scripts: [],
         prefs: { ...defaultPrefs(), chosenDeckId: 'trip' },
+        knownWords: [],
       },
     )
     expect(restored.prefs.chosenDeckId).toBe('trip')
@@ -150,13 +154,14 @@ describe('backup', () => {
           },
         ],
         prefs: defaultPrefs(),
+        knownWords: [],
       },
       now,
     )
     const parsed = parseBackup(JSON.stringify(file))
     expect(parsed.ok).toBe(true)
     if (!parsed.ok) return
-    const merged = mergeBackup({ decks: [deck], cards: [], scripts: [], prefs: defaultPrefs() }, parsed.backup)
+    const merged = mergeBackup({ decks: [deck], cards: [], scripts: [], prefs: defaultPrefs(), knownWords: [] }, parsed.backup)
     expect(merged.scripts.map((item) => item.title)).toEqual(['雨停了', '冷茶'])
     expect(merged.scripts[0]?.sourceText).toContain('雨が止んだ')
     expect(merged.scripts[1]?.sourceText).toContain('冷めた')

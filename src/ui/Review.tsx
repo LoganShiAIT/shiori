@@ -22,6 +22,7 @@ import {
 import { SAMPLES } from '../data/samples.ts'
 import { cardInSource, manuscriptTitle, orderedSourceTitles, sourceLine, sourceTabLabel, truncatedTitle } from '../lib/paste.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
+import { knownLemmas } from '../lib/known.ts'
 import { formatInterval, isSchedulableDue } from '../lib/interval.ts'
 import { GRADE_LABEL, GRADE_ORDER, previewFsrs, type GradeName } from '../lib/schedule.ts'
 import {
@@ -91,6 +92,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     ],
     [library.scripts],
   )
+  const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
   const filterKey = cardIds ? [...cardIds].sort().join(',') : ''
   const sources = orderedSourceTitles(library.cards, SAMPLES, library.scripts)
   const inView = (card: KnowledgeCard) => !source || cardInSource(card, source, catalog)
@@ -459,6 +461,7 @@ export function Review({ go }: { go: (to: string) => void }) {
             revealed={revealed}
             furigana={library.furigana}
             saved={savedLemmas(library.cards, current.deckId)}
+            known={known}
             tokenizer={tokenizer}
             onReveal={() => setRevealed(true)}
             scripts={catalog}
@@ -522,6 +525,7 @@ function CardFace({
   revealed,
   furigana,
   saved,
+  known,
   tokenizer,
   onReveal,
   onOpenSource,
@@ -536,6 +540,7 @@ function CardFace({
   revealed: boolean
   furigana: 'all' | 'new' | 'off'
   saved: ReadonlySet<string>
+  known: ReadonlySet<string>
   tokenizer: TokenizerLike | null
   onReveal: () => void
   onOpenSource?: () => void
@@ -564,7 +569,7 @@ function CardFace({
   }, [card.id, sentence])
   const sentenceNode =
     revealed && tokens.length > 0 ? (
-      <RubyLine tokens={tokens} selected={null} saved={saved} furigana={furigana} onSelect={() => undefined} />
+      <RubyLine tokens={tokens} selected={null} saved={saved} known={known} furigana={furigana} onSelect={() => undefined} />
     ) : (
       sentence
     )
@@ -597,6 +602,7 @@ function CardFace({
               tokens={tokens}
               selected={null}
               saved={saved}
+              known={known}
               furigana={furigana}
               blank={span}
               onSelect={() => undefined}
