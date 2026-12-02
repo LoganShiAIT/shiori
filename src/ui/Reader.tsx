@@ -21,6 +21,7 @@ import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
+import { READER_SIZE_LABEL, READER_SIZES, loadReaderSize, saveReaderSize, type ReaderSize } from '../lib/readerSize.ts'
 import {
   advanceRead,
   audibleIndexes,
@@ -179,6 +180,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [marks, setMarks] = useState<Record<string, number>>(() => loadMarks(browserPrefStore()))
   const [flash, setFlash] = useState<{ line: number; at: number } | null>(null)
   const [readingLine, setReadingLine] = useState<number | null>(null)
+  const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [renaming, setRenaming] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [vocabOpen, setVocabOpen] = useState(false)
@@ -1111,7 +1113,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
 
   return (
     <div className={selected ? 'reader is-looking' : 'reader'}>
-      <div className="manuscript">
+      <div className="manuscript" data-size={readerSize}>
         <p className="toc-label">原稿</p>
         <div className="toc-tabs">
           {SAMPLES.map((item) => (
@@ -1157,6 +1159,24 @@ export function Reader({ go }: { go: (to: string) => void }) {
             {batchLabel(batch.length, library.decks.find((deck) => deck.id === activeDeckId)?.name ?? '书签')}
           </button>
           {batchNote && <span className="batch-note">{batchNote}</span>}
+          <p className="ruby-switch">
+            <span>字号</span>
+            {READER_SIZES.map((size, index) => (
+              <span key={size}>
+                {index > 0 && <span className="scope-dot">·</span>}
+                <button
+                  type="button"
+                  className={readerSize === size ? 'scope-btn is-active' : 'scope-btn'}
+                  onClick={() => {
+                    setReaderSize(size)
+                    saveReaderSize(browserPrefStore(), size)
+                  }}
+                >
+                  {READER_SIZE_LABEL[size]}
+                </button>
+              </span>
+            ))}
+          </p>
           <p className="ruby-switch">
             <span>假名</span>
             {FURIGANA_MODES.map((mode, index) => (

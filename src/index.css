@@ -501,7 +501,7 @@ button {
 }
 
 .resume-row {
-  margin: 0 0 14px;
+  margin: 8px 0 18px;
 }
 
 .resume-row .text-btn {
@@ -527,6 +527,8 @@ button {
   display: inline-flex;
   align-items: baseline;
   gap: 14px;
+  padding: 8px 0 6px;
+  line-height: 1.8;
 }
 
 .title-rename .quiet-input {
@@ -535,8 +537,10 @@ button {
   border-bottom: 1px solid rgba(11, 11, 11, 0.28);
   border-radius: 0;
   background: transparent;
-  padding: 2px 0;
+  padding: 8px 0 6px;
+  line-height: 1.6;
   font: inherit;
+  font-size: 16px;
   color: var(--ink);
 }
 
@@ -801,6 +805,30 @@ button {
   color: rgba(11, 11, 11, 0.55);
 }
 
+.manuscript[data-size='small'] .speech {
+  font-size: 18px;
+  line-height: 2.15;
+}
+
+.manuscript[data-size='small'] .direction {
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.manuscript[data-size='large'] .speech {
+  font-size: 28px;
+  line-height: 2.55;
+}
+
+.manuscript[data-size='large'] .direction {
+  font-size: 18px;
+  line-height: 2.2;
+}
+
+.manuscript[data-size='large'] .ruby-line rt {
+  font-size: 0.38em;
+}
+
 .token {
   display: inline;
   margin: 0;
@@ -1007,14 +1035,17 @@ button {
   line-height: 1.9;
 }
 
-.revise,
-.script-tools {
+.revise {
   margin: -24px 0 22px;
 }
 
 .script-tools {
   display: flex;
-  gap: 22px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px 22px;
+  margin: 28px 0 26px;
+  line-height: 1.8;
 }
 
 .card-edit {
@@ -1295,6 +1326,23 @@ button {
   font-size: 14px;
   letter-spacing: 0.08em;
   color: var(--brown);
+}
+
+.hard-recap {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px 16px;
+  margin: 18px 0 0;
+  color: var(--brown);
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.hard-recap .text-btn {
+  padding: 0;
+  color: var(--ink);
 }
 
 .session-actions {

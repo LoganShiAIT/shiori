@@ -37,6 +37,7 @@ import {
   type SessionTally,
   type StudyMode,
 } from '../lib/study.ts'
+import { dropHardCard, hardRecapCopy, noteHardCard } from '../lib/hardRecap.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
 import {
@@ -98,6 +99,8 @@ export function Review({ go }: { go: (to: string) => void }) {
     const ids = raw.split(',').filter(Boolean)
     return ids.length ? new Set(ids) : null
   })
+  const [recapIds, setRecapIds] = useState<string[] | null>(null)
+  const [hardIds, setHardIds] = useState<string[]>([])
   const [revealed, setRevealed] = useState(false)
   const [cardEditing, setCardEditing] = useState(false)
   const [index, setIndex] = useState(0)
@@ -128,12 +131,13 @@ export function Review({ go }: { go: (to: string) => void }) {
     [library.scripts],
   )
   const known = useMemo(() => knownLemmas(library.knownWords, library.cards), [library.knownWords, library.cards])
-  const filterKey = cardIds ? [...cardIds].sort().join(',') : ''
+  const limitIds = recapIds ?? (cardIds ? [...cardIds] : null)
+  const filterKey = limitIds ? [...limitIds].sort().join(',') : ''
   const sources = orderedSourceTitles(library.cards, SAMPLES, library.scripts)
   const inView = (card: KnowledgeCard) => !source || cardInSource(card, source, catalog)
   const pool = library.cards.filter((card) => {
     if (deckId !== 'all' && card.deckId !== deckId) return false
-    if (cardIds && !cardIds.has(card.id)) return false
+    if (limitIds && !limitIds.includes(card.id)) return false
     return inView(card)
   })
   const sessionKey = `${scope}:${deckId}:${filterKey}:${source ?? ''}:${library.ready}`
@@ -148,7 +152,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     const stamp = new Date()
     const rows = cardsRef.current.filter((card) => {
       if (deckId !== 'all' && card.deckId !== deckId) return false
-      if (cardIds && !cardIds.has(card.id)) return false
+      if (limitIds && !limitIds.includes(card.id)) return false
       return !source || cardInSource(card, source, catalog)
     })
     const dueNow = rows.filter((card) => isSchedulableDue(card, stamp)).length
@@ -158,6 +162,7 @@ export function Review({ go }: { go: (to: string) => void }) {
     setIndex(0)
     setRevealed(false)
     setTally(emptyTally())
+    setHardIds([])
     setFocusId(null)
     const stored = sittingRef.current
     if (sameSitting(stored, deckId)) {
@@ -312,6 +317,9 @@ export function Review({ go }: { go: (to: string) => void }) {
       reviewed: Math.max(0, value.reviewed - 1),
       [entry.grade]: Math.max(0, value[entry.grade] - 1),
     }))
+    if (entry.grade === 'again' || entry.grade === 'hard') {
+      setHardIds((ids) => dropHardCard(ids, entry.before.id))
+    }
     if (scope === 'all') setIndex(restored.index)
   }
 
@@ -334,10 +342,17 @@ export function Review({ go }: { go: (to: string) => void }) {
     setRevealed(false)
     setSeen((value) => value + 1)
     setTally((value) => ({ ...value, reviewed: value.reviewed + 1, [grade]: value[grade] + 1 }))
+    setHardIds((ids) => noteHardCard(ids, current.id, grade))
     if (scope === 'all') setIndex((value) => value + 1)
   }
 
   function openAll() {
+    setScope('all')
+  }
+
+  function replayHard() {
+    if (hardIds.length === 0) return
+    setRecapIds(hardIds)
     setScope('all')
   }
 
@@ -573,6 +588,14 @@ export function Review({ go }: { go: (to: string) => void }) {
             重来 {tally.again} · 困难 {tally.hard} · 一般 {tally.good} · 容易 {tally.easy}
           </p>
           <p className="empty-copy">{nextDue ? `下一张 ${nextDue}。` : '书签里没有更后面的安排。'}</p>
+          {hardRecapCopy(hardIds.length) && (
+            <p className="hard-recap">
+              <span>{hardRecapCopy(hardIds.length)?.line}</span>
+              <button type="button" className="text-btn" onClick={replayHard}>
+                {hardRecapCopy(hardIds.length)?.action}
+              </button>
+            </p>
+          )}
           <div className="session-actions">
             {endActions.map((label) => (
               <button
