@@ -42,6 +42,7 @@ export function shortcutGroups(): ShortcutGroup[] {
         { keys: ['1', '2', '3', '4'], label: '重来 / 困难 / 一般 / 容易' },
         { keys: ['R'], label: '重听词或例句' },
         { keys: ['Z'], label: '撤回上一张' },
+        { keys: ['S'], label: '稍后再看' },
         { keys: ['E'], label: '展开或收起改卡' },
         { keys: ['[', ']'], label: '上一种 / 下一种模式' },
       ],

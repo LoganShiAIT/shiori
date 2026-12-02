@@ -391,6 +391,8 @@ describe('applyUndo', () => {
     expect(canUndo([], { before, grade: 'good' })).toBe(false)
     expect(liveUndoStack([], [{ before, grade: 'good' }])).toEqual([])
     expect(liveUndoStack([after], [{ before, grade: 'good' }])).toHaveLength(1)
+    expect(canUndo([before], { before, grade: 'good', snooze: true })).toBe(true)
+    expect(applyUndo([before], { before, grade: 'good', snooze: true })[0]?.fsrs).toBe(before.fsrs)
   })
 
   it('restores the same sitting after a reload and starts fresh for another deck', async () => {

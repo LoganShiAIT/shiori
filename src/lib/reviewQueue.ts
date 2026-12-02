@@ -125,3 +125,35 @@ export function shapeQueue<T extends QueueCard>(cards: readonly T[], prefs: Queu
   if (prefs.order === 'shuffle') return stableShuffle(limited, prefs.seed)
   return dueOrder(limited)
 }
+
+export const SNOOZE_MS = 15 * 60 * 1000
+
+/** Deferred cards sit at the end. Parked cards leave this round. */
+export function placeSnoozed<T extends { id: string }>(
+  queue: readonly T[],
+  snoozed: readonly string[],
+  parked: readonly string[],
+): T[] {
+  const held = new Set(parked)
+  const deferred = new Set(snoozed.filter((id) => !held.has(id)))
+  const head = queue.filter((card) => !held.has(card.id) && !deferred.has(card.id))
+  const tail = snoozed.flatMap((id) => {
+    if (!deferred.has(id)) return []
+    const card = queue.find((item) => item.id === id)
+    return card ? [card] : []
+  })
+  return [...head, ...tail]
+}
+
+export function snoozeIsLast(length: number, index: number, scope: 'due' | 'all'): boolean {
+  if (length <= 1) return true
+  return scope === 'all' && index >= length - 1
+}
+
+/** The deferred card shows up in about fifteen minutes, unless something else is sooner. */
+export function snoozeHint(soonestOther: Date | null, now: Date): string {
+  const snoozeAt = now.getTime() + SNOOZE_MS
+  const when = soonestOther && soonestOther.getTime() < snoozeAt ? soonestOther : new Date(snoozeAt)
+  const minutes = Math.round((when.getTime() - now.getTime()) / 60_000)
+  return `${Math.max(1, minutes)}分后`
+}

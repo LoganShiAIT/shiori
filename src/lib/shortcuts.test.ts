@@ -58,7 +58,7 @@ describe('shortcut sheet', () => {
     expect(shortcutGroups()[0]?.rows.some((row) => row.keys.join(' ') === '↑ ↓')).toBe(true)
     expect(shortcutGroups()[0]?.rows.some((row) => row.keys.join(' ') === 'F')).toBe(true)
     const review = shortcutGroups().find((group) => group.title === '复习')
-    expect(review?.rows.map((row) => row.keys[0])).toEqual(['Space', '1', 'R', 'Z', 'E', '['])
+    expect(review?.rows.map((row) => row.keys[0])).toEqual(['Space', '1', 'R', 'Z', 'S', 'E', '['])
     const columns = shortcutColumns()
     expect(columns.reading.map((group) => group.title)).toEqual(['阅读'])
     expect(columns.rest.map((group) => group.title)).toEqual(['复习', '全局'])

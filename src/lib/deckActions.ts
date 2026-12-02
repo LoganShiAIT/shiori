@@ -340,6 +340,8 @@ export type UndoEntry = {
   grade: GradeName
   /** Where the card sat in the session queue before the grade. */
   index?: number
+  /** Moved to the end of this round. The stored schedule stays as it was. */
+  snooze?: boolean
 }
 
 export type StoredSitting = {
@@ -364,6 +366,7 @@ export function canUndo(cards: KnowledgeCard[], entry: UndoEntry | undefined): b
   if (!entry?.before?.id || !entry.before.fsrs) return false
   const current = cards.find((card) => card.id === entry.before.id)
   if (!current) return false
+  if (entry.snooze) return true
   return (
     current.fsrs.due !== entry.before.fsrs.due ||
     current.fsrs.reps !== entry.before.fsrs.reps ||
@@ -379,6 +382,7 @@ export function liveUndoStack(cards: KnowledgeCard[], entries: UndoEntry[]): Und
 
 export function applyUndo(cards: KnowledgeCard[], entry: UndoEntry): KnowledgeCard[] {
   if (!canUndo(cards, entry)) return cards
+  if (entry.snooze) return cards
   return cards.map((card) => (card.id === entry.before.id ? { ...card, fsrs: entry.before.fsrs } : card))
 }
 

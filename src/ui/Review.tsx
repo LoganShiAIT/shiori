@@ -42,6 +42,7 @@ import {
   type StudyMode,
 } from '../lib/study.ts'
 import { dropHardCard, hardRecapCopy, hardWordRows, noteHardCard } from '../lib/hardRecap.ts'
+import { placeSnoozed, snoozeHint, snoozeIsLast } from '../lib/reviewQueue.ts'
 import { explanationWithMeaning } from '../lib/explain.ts'
 import { browserSpeech, haltSpeech, readingSpeech, reviewSpeechChange, speakText } from '../lib/speech.ts'
 import { DEFAULT_VOICE_LABEL, listJapaneseVoices, loadVoiceURI, saveVoiceURI, type VoiceOption } from '../lib/voice.ts'
@@ -114,6 +115,8 @@ export function Review({ go }: { go: (to: string) => void }) {
   })
   const [recapIds, setRecapIds] = useState<string[] | null>(null)
   const [hardIds, setHardIds] = useState<string[]>([])
+  const [snoozed, setSnoozed] = useState<string[]>([])
+  const [parked, setParked] = useState<string[]>([])
   const [revealed, setRevealed] = useState(false)
   const [cardEditing, setCardEditing] = useState(false)
   const [editPulse, setEditPulse] = useState(0)
@@ -185,6 +188,8 @@ export function Review({ go }: { go: (to: string) => void }) {
     setRevealed(false)
     setTally(emptyTally())
     setHardIds([])
+    setSnoozed([])
+    setParked([])
     setFocusId(null)
     const stored = sittingRef.current
     if (sameSitting(stored, deckId)) {
@@ -205,11 +210,15 @@ export function Review({ go }: { go: (to: string) => void }) {
 
   const now = new Date(anchor)
   const queueSource = scope === 'due' ? pool.filter((card) => isSchedulableDue(card, now)) : pool
-  const queue = shapeQueue(queueSource, {
-    order: queuePrefs.order,
-    seed: queuePrefs.seed,
-    newLimit: scope === 'due' && !limitIds ? queuePrefs.newLimit : 'all',
-  })
+  const queue = placeSnoozed(
+    shapeQueue(queueSource, {
+      order: queuePrefs.order,
+      seed: queuePrefs.seed,
+      newLimit: scope === 'due' && !limitIds ? queuePrefs.newLimit : 'all',
+    }),
+    snoozed,
+    parked,
+  )
   const focused = focusId ? pool.find((card) => card.id === focusId) : undefined
   const current = focused ?? (scope === 'due' ? queue[0] : queue[index])
   const speechContext = useRef<{ cardId: string; mode: StudyMode } | null>(null)
@@ -317,6 +326,11 @@ export function Review({ go }: { go: (to: string) => void }) {
         setEditPulse((value) => value + 1)
         return
       }
+      if (action === 'snooze') {
+        event.preventDefault()
+        snoozeCurrent()
+        return
+      }
       if (action === 'flip') {
         event.preventDefault()
         setRevealed(true)
@@ -358,6 +372,22 @@ export function Review({ go }: { go: (to: string) => void }) {
     const entry = live[live.length - 1]
     if (!entry || !canUndo(library.cards, entry)) {
       setUndoStack([])
+      return
+    }
+    if (entry.snooze) {
+      const entries = live.slice(0, -1)
+      const nextSitting: StoredSitting = {
+        ...(sittingRef.current ?? { id: crypto.randomUUID(), scope, deckId, filterKey, entries: [] }),
+        entries,
+      }
+      sittingRef.current = nextSitting
+      library.setSitting(nextSitting)
+      setUndoStack(entries)
+      setSnoozed((ids) => ids.filter((id) => id !== entry.before.id))
+      setParked((ids) => ids.filter((id) => id !== entry.before.id))
+      setFocusId(entry.before.id)
+      setRevealed(false)
+      if (scope === 'all') setIndex(entry.index ?? 0)
       return
     }
     const restored = restoredReview(library.cards, entry)
@@ -408,6 +438,32 @@ export function Review({ go }: { go: (to: string) => void }) {
     if (scope === 'all') setIndex((value) => value + 1)
   }
 
+  function snoozeCurrent() {
+    if (!current) return
+    const atEnd = snoozeIsLast(queue.length, scope === 'due' ? 0 : index, scope)
+    const entry: UndoEntry = { before: current, grade: 'good', index: scope === 'all' ? index : 0, snooze: true }
+    const base: StoredSitting = sittingRef.current ?? {
+      id: crypto.randomUUID(),
+      scope,
+      deckId,
+      filterKey,
+      entries: [],
+    }
+    const nextSitting = { ...base, scope, deckId, filterKey, entries: [...base.entries, entry] }
+    sittingRef.current = nextSitting
+    library.setSitting(nextSitting)
+    setUndoStack(nextSitting.entries)
+    setFocusId(null)
+    setRevealed(false)
+    if (atEnd) {
+      setParked((ids) => [...ids.filter((id) => id !== current.id), current.id])
+      setSnoozed((ids) => ids.filter((id) => id !== current.id))
+    } else {
+      setSnoozed((ids) => [...ids.filter((id) => id !== current.id), current.id])
+      setParked((ids) => ids.filter((id) => id !== current.id))
+    }
+  }
+
   function openAll() {
     setScope('all')
   }
@@ -432,7 +488,16 @@ export function Review({ go }: { go: (to: string) => void }) {
         scope,
         index,
       })
-  const nextDue = reviewCountdown(library.cards, { source, deckId, scope, cardIds }, catalog, now)
+  const nextDue =
+    parked.length > 0
+      ? snoozeHint(
+          library.cards
+            .filter((card) => !parked.includes(card.id) && !card.suspended && new Date(card.fsrs.due).getTime() > now.getTime())
+            .map((card) => new Date(card.fsrs.due))
+            .sort((a, b) => a.getTime() - b.getTime())[0] ?? null,
+          now,
+        )
+      : reviewCountdown(library.cards, { source, deckId, scope, cardIds }, catalog, now)
 
   if (!library.ready) {
     return <p className="loading">正在打开书签</p>
@@ -806,6 +871,7 @@ export function Review({ go }: { go: (to: string) => void }) {
             onEditingChange={setCardEditing}
             editPulse={editPulse}
             onSaveEdits={(edits) => library.updateCard(current.id, edits)}
+            onSnooze={snoozeCurrent}
           />
           {revealed && (
             <div className="grades">
@@ -854,6 +920,7 @@ function CardFace({
   onEditingChange,
   editPulse = 0,
   onSaveEdits,
+  onSnooze,
   scripts,
 }: {
   card: KnowledgeCard
@@ -875,6 +942,7 @@ function CardFace({
   onEditingChange?: (editing: boolean) => void
   editPulse?: number
   onSaveEdits?: (edits: CardEdits) => void
+  onSnooze?: () => void
   scripts: ScriptRef[]
 }) {
   const sentence = reviewSentence(card)
@@ -1011,6 +1079,11 @@ function CardFace({
           {LISTEN_AGAIN}
         </button>
         <div className="card-actions">
+          {onSnooze && (
+            <button type="button" className="text-btn card-source" onClick={onSnooze}>
+              稍后再看
+            </button>
+          )}
           <button type="button" className="reveal" onClick={onReveal}>
             显示答案
           </button>
@@ -1049,6 +1122,11 @@ function CardFace({
           {onOpenSource && sourceJump && (
             <button type="button" className="text-btn card-source" onClick={onOpenSource}>
               查看原句
+            </button>
+          )}
+          {onSnooze && (
+            <button type="button" className="text-btn card-source" onClick={onSnooze}>
+              稍后再看
             </button>
           )}
           <button type="button" className="reveal" onClick={onReveal}>
@@ -1178,7 +1256,7 @@ function CardFace({
         </div>
       )}
       {meta && <p className="card-meta">{meta}</p>}
-      {(onOpenSource && sourceJump) || (onReturn && returnHref) || onSuspend || !revealed ? (
+      {(onOpenSource && sourceJump) || (onReturn && returnHref) || onSuspend || onSnooze || !revealed ? (
         <div className="card-actions">
           {onReturn && returnHref && (
             <button type="button" className="text-btn card-source" onClick={onReturn}>
@@ -1198,6 +1276,11 @@ function CardFace({
           {revealed && dropPrompt && dropIndex >= 0 && onRemoveExample && !confirmDrop && (
             <button type="button" className="text-btn card-source" onClick={() => setConfirmDrop(true)}>
               移出此句
+            </button>
+          )}
+          {onSnooze && (
+            <button type="button" className="text-btn card-source" onClick={onSnooze}>
+              稍后再看
             </button>
           )}
           {revealed && onSuspend && (

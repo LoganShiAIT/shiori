@@ -40,6 +40,15 @@ import {
   otherOccurrences,
   visibleOccurrences,
 } from '../lib/occurrences.ts'
+import {
+  SEARCH_MISS,
+  SEARCH_REACH_LABEL,
+  SEARCH_REACHES,
+  searchAllManuscripts,
+  searchMoreLabel,
+  visibleSearchHits,
+  type SearchReach,
+} from '../lib/globalSearch.ts'
 import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNoteMarkdown } from '../lib/studyNote.ts'
 import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
 import { phraseSlice } from '../lib/phrase.ts'
@@ -219,6 +228,8 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [dropExample, setDropExample] = useState<number | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [find, setFind] = useState('')
+  const [findReach, setFindReach] = useState<SearchReach>('script')
+  const [searchMore, setSearchMore] = useState(false)
   const [speaker, setSpeaker] = useState<string | null>(null)
   const [lineScope, setLineScope] = useState<LineScope>('all')
   const [marks, setMarks] = useState(() => loadMarks(browserPrefStore()))
@@ -346,12 +357,43 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const bookmarked = latestBookmark(marks, scriptKey, lines.length)
   const fresh = useMemo(() => analyzed.map((tokens) => lineHasFreshWord(tokens, known)), [analyzed, known])
   const visibleIndexes = useMemo(
-    () => filterManuscript(lines, find, speaker, lineScope, savedMarks, fresh),
-    [lines, find, speaker, lineScope, savedMarks, fresh],
+    () => filterManuscript(lines, findReach === 'all' ? '' : find, speaker, lineScope, savedMarks, fresh),
+    [lines, find, findReach, speaker, lineScope, savedMarks, fresh],
   )
   const visibleSet = useMemo(() => new Set(visibleIndexes), [visibleIndexes])
-  const finding = filterActive(find, speaker, lineScope)
-  const findMiss = lineScope === 'mark' && savedMarks.length === 0 ? BOOKMARK_EMPTY : filterMissLabel(visibleIndexes.length, finding)
+  const finding = findReach === 'script' && filterActive(find, speaker, lineScope)
+  const searchLines = useMemo(
+    () =>
+      manuscriptCorpus.flatMap((book) => {
+        const glosses = loadScriptGlosses(browserPrefStore(), book.id)
+        return book.lines.map((line, index) => ({
+          scriptId: book.id,
+          title: book.title,
+          line: index,
+          speaker: line.speaker ?? '',
+          text: line.text,
+          reading: (book.tokens[index] ?? []).map((token) => token.reading).filter(Boolean).join(''),
+          translation:
+            glosses.find((gloss) => gloss.index === index && gloss.text === line.text)?.translation ??
+            glosses.find((gloss) => gloss.text === line.text)?.translation ??
+            '',
+        }))
+      }),
+    [manuscriptCorpus],
+  )
+  const globalHits = useMemo(
+    () => (findReach === 'all' ? searchAllManuscripts(searchLines, find) : []),
+    [findReach, searchLines, find],
+  )
+  const shownGlobal = visibleSearchHits(globalHits, searchMore)
+  const findMiss =
+    findReach === 'all'
+      ? find.trim() && globalHits.length === 0
+        ? SEARCH_MISS
+        : null
+      : lineScope === 'mark' && savedMarks.length === 0
+        ? BOOKMARK_EMPTY
+        : filterMissLabel(visibleIndexes.length, finding)
   const audible = useMemo(() => audibleIndexes(lines, visibleIndexes), [lines, visibleIndexes])
   const linesRef = useRef(lines)
   linesRef.current = lines
@@ -1987,9 +2029,29 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 className="quiet-input"
                 aria-label="查找台词"
                 value={find}
-                onChange={(event) => setFind(event.target.value)}
+                onChange={(event) => {
+                  setFind(event.target.value)
+                  setSearchMore(false)
+                }}
               />
             </label>
+            <p className="ruby-switch find-reach">
+              {SEARCH_REACHES.map((reach, index) => (
+                <span key={reach}>
+                  {index > 0 && <span className="scope-dot">·</span>}
+                  <button
+                    type="button"
+                    className={findReach === reach ? 'scope-btn is-active' : 'scope-btn'}
+                    onClick={() => {
+                      setFindReach(reach)
+                      setSearchMore(false)
+                    }}
+                  >
+                    {SEARCH_REACH_LABEL[reach]}
+                  </button>
+                </span>
+              ))}
+            </p>
             {!vocabOpen && (
               <p className="ruby-switch line-scope">
                 {LINE_SCOPES.map((scope, index) => (
@@ -2044,6 +2106,48 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   清除
                 </button>
               </p>
+            )}
+            {findReach === 'all' && shownGlobal.length > 0 && (
+              <div className="global-hits">
+                <ul className="elsewhere-list">
+                  {shownGlobal.map((hit) => (
+                    <li key={`${hit.scriptId}:${hit.line}`}>
+                      <button
+                        type="button"
+                        className="elsewhere-hit"
+                        onClick={() => openManuscriptHit(hit.scriptId, hit.line, '')}
+                      >
+                        <span className="elsewhere-title">
+                          <span className="jp" lang="ja">
+                            {hit.title}
+                          </span>
+                          {hit.speaker && (
+                            <span className="elsewhere-speaker" lang="ja">
+                              {hit.speaker}
+                            </span>
+                          )}
+                        </span>
+                        <span className="jp global-hit-text" lang="ja">
+                          {hit.start < 0 ? (
+                            hit.text
+                          ) : (
+                            <>
+                              {[...hit.text].slice(0, hit.start).join('')}
+                              <mark className="find-mark">{[...hit.text].slice(hit.start, hit.end).join('')}</mark>
+                              {[...hit.text].slice(hit.end).join('')}
+                            </>
+                          )}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {globalHits.length > shownGlobal.length && (
+                  <button type="button" className="text-btn elsewhere-more" onClick={() => setSearchMore(true)}>
+                    {searchMoreLabel(globalHits.length - shownGlobal.length)}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}

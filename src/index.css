@@ -1397,6 +1397,22 @@ html[data-focus='on'] .frame {
   font-size: 13px;
 }
 
+.global-hits {
+  flex: 1 1 100%;
+  margin-top: 4px;
+}
+
+.global-hit-text {
+  color: var(--brown);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.find-mark {
+  background: color-mix(in srgb, var(--brown) 16%, transparent);
+  color: inherit;
+}
+
 .explain-body,
 .card-explain,
 .quote {

@@ -6,7 +6,10 @@ import {
   applyNewCardLimit,
   loadQueuePrefs,
   saveQueuePrefs,
+  placeSnoozed,
   shapeQueue,
+  snoozeHint,
+  snoozeIsLast,
   type QueueCard,
 } from './reviewQueue.ts'
 
@@ -44,5 +47,17 @@ describe('review queue preferences', () => {
     expect(loadQueuePrefs(store)).toEqual(saved)
     store.setItem('shiori.reviewQueue', '{"order":"sideways","newLimit":7,"seed":""}')
     expect(loadQueuePrefs(store)).toEqual(DEFAULT_QUEUE_PREFS)
+  })
+
+  it('moves a deferred card to the end and parks the last one', () => {
+    const queue = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+    expect(placeSnoozed(queue, ['a'], []).map((card) => card.id)).toEqual(['b', 'c', 'a'])
+    expect(placeSnoozed(queue, ['b'], ['a']).map((card) => card.id)).toEqual(['c', 'b'])
+    expect(snoozeIsLast(1, 0, 'due')).toBe(true)
+    expect(snoozeIsLast(3, 0, 'due')).toBe(false)
+    expect(snoozeIsLast(3, 2, 'all')).toBe(true)
+    const now = new Date('2026-04-01T00:00:00.000Z')
+    expect(snoozeHint(null, now)).toBe('15分后')
+    expect(snoozeHint(new Date('2026-04-01T00:05:00.000Z'), now)).toBe('5分后')
   })
 })

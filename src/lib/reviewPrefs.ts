@@ -144,8 +144,9 @@ export function reviewKeyAction(
   key: string,
   revealed: boolean,
   undoReady: boolean,
-): 'flip' | 'undo' | 'speak' | 'edit' | 'again' | 'hard' | 'good' | 'easy' | 'none' {
+): 'flip' | 'undo' | 'speak' | 'edit' | 'snooze' | 'again' | 'hard' | 'good' | 'easy' | 'none' {
   if (key === 'z' || key === 'Z') return undoReady ? 'undo' : 'none'
+  if (key === 's' || key === 'S') return 'snooze'
   if (key === 'r' || key === 'R') return 'speak'
   if (key === 'e' || key === 'E') return revealed ? 'edit' : 'none'
   if (key === ' ' || key === 'Enter') return revealed ? 'none' : 'flip'
