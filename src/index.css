@@ -11,6 +11,7 @@
   --rule: rgba(11, 11, 11, 0.28);
   --stroke: rgba(11, 11, 11, 0.22);
   --ruby: rgba(11, 11, 11, 0.55);
+  --focus: #604d47;
   --s-1: 4px;
   --s-2: 8px;
   --s-3: 12px;
@@ -44,6 +45,7 @@
   --rule: rgba(236, 232, 222, 0.38);
   --stroke: rgba(236, 232, 222, 0.32);
   --ruby: rgba(236, 232, 222, 0.72);
+  --focus: #cbbbaa;
 }
 
 :root[data-theme='night'] ::selection {
@@ -105,8 +107,38 @@ button {
   color: var(--ink);
 }
 
+:focus {
+  outline: none;
+}
+
 :focus-visible {
-  outline: 1px solid var(--brown);
+  outline: 1.5px solid var(--focus);
+  outline-offset: 3px;
+}
+
+main:focus,
+main:focus-visible {
+  outline: none;
+}
+
+.skip-link {
+  position: fixed;
+  left: 20px;
+  top: -4.5em;
+  z-index: 40;
+  padding: 6px 14px;
+  border: 1px solid var(--focus);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  text-decoration: none;
+}
+
+.skip-link:focus,
+.skip-link:focus-visible {
+  top: 12px;
+  outline: 1.5px solid var(--focus);
   outline-offset: 3px;
 }
 
@@ -716,7 +748,7 @@ html[data-focus='on'] .frame {
   opacity: 1;
 }
 
-.script-title-input:focus {
+.script-title-input:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -853,8 +885,7 @@ html[data-focus='on'] .frame {
   color: var(--ink);
 }
 
-.title-rename .quiet-input:focus,
-.title-rename .quiet-input:focus-visible {
+.title-rename .quiet-input:focus:not(:focus-visible) {
   outline: none;
   border-bottom-color: var(--ink);
 }
@@ -937,8 +968,7 @@ html[data-focus='on'] .frame {
   color: var(--ink);
 }
 
-.find-field .quiet-input:focus,
-.find-field .quiet-input:focus-visible {
+.find-field .quiet-input:focus:not(:focus-visible) {
   outline: none;
   border-bottom-color: var(--ink);
 }
@@ -1597,8 +1627,7 @@ html[data-focus='on'] .frame {
   padding: 2px 0;
 }
 
-.inline-edit .quiet-input:focus,
-.inline-edit .quiet-input:focus-visible {
+.inline-edit .quiet-input:focus:not(:focus-visible) {
   outline: none;
   border-bottom-color: var(--ink);
 }
@@ -2083,8 +2112,7 @@ span.recap-word {
   color: var(--ink);
 }
 
-.deck-search .quiet-input:focus,
-.deck-search .quiet-input:focus-visible {
+.deck-search .quiet-input:focus:not(:focus-visible) {
   outline: none;
   border-bottom-color: var(--ink);
 }
@@ -2687,5 +2715,11 @@ span.recap-word {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  .direction.is-resume,
+  .utterance.is-resume,
+  .speech.is-resume {
+    background: transparent;
   }
 }

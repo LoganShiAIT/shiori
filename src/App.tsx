@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { SKIP_LABEL, prefersReducedMotion, scrollBehavior } from './lib/motion.ts'
 import { browserPrefStore } from './lib/reviewPrefs.ts'
 import { shortcutKey } from './lib/shortcuts.ts'
 import { applyTheme, loadTheme, saveTheme, themeLabel, type PaperTheme } from './lib/theme.ts'
@@ -66,6 +67,19 @@ export default function App() {
 
   return (
     <div className="frame">
+      <a
+        className="skip-link"
+        href="#content"
+        onClick={(event) => {
+          const target = document.getElementById('content')
+          if (!target) return
+          event.preventDefault()
+          target.focus()
+          target.scrollIntoView({ behavior: scrollBehavior(prefersReducedMotion()), block: 'start' })
+        }}
+      >
+        {SKIP_LABEL}
+      </a>
       <header className="topbar">
         <a
           className="wordmark"
@@ -103,7 +117,7 @@ export default function App() {
       {library.ready && !library.persistent && (
         <p className="memory-note">这次没能写进浏览器存储。刷新之后，新做的卡片会消失。</p>
       )}
-      <main>
+      <main id="content" tabIndex={-1}>
         {screen === 'read' && <Reader go={go} onHelp={() => setHelpOpen(true)} />}
         {screen === 'review' && <Review go={go} />}
         {screen === 'decks' && <Decks go={go} />}

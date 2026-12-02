@@ -19,7 +19,7 @@ import { batchLabel, contentSpots, deckWord, dueHint, firstClickableToken, focus
 import { isMasteredLemma, knownButtonLabel, knownLemma, knownLemmas, knownStatusLine } from '../lib/known.ts'
 import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
-import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
+import { prefersReducedMotion, scrollBehavior, showResumeFlash } from '../lib/motion.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import { READER_SIZE_LABEL, READER_SIZES, loadReaderSize, saveReaderSize, type ReaderSize } from '../lib/readerSize.ts'
 import {
@@ -662,7 +662,9 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     if (!flash || !visibleSet.has(flash.line)) return
     const node = document.querySelector<HTMLElement>(`[data-line="${flash.line}"]`)
     if (!node) return
-    node.scrollIntoView({ behavior: scrollBehavior(prefersReducedMotion()), block: 'center' })
+    const reduced = prefersReducedMotion()
+    node.scrollIntoView({ behavior: scrollBehavior(reduced), block: 'center' })
+    if (!showResumeFlash(reduced)) return
     node.classList.remove('is-resume')
     void node.offsetWidth
     node.classList.add('is-resume')
@@ -1958,7 +1960,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
             </p>
           )}
           {castOpen && speakers.length > 0 && !showEditor && (
-            <div className="voice-cast">
+            <div className="voice-cast" role="region" aria-label="角色音色">
               {speakers.map((name) => {
                 const chosen = assignedVoice(cast, scriptKey ?? '', name)
                 return (
@@ -2420,7 +2422,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
         )}
       </article>
 
-      <aside className="gloss-wrap">
+      <aside className="gloss-wrap" aria-label="旁注">
         <div className="gloss">
           {phrase && lines[phrase.line] ? (
             <>

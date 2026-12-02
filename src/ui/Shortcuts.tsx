@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { shortcutColumns, type ShortcutGroup } from '../lib/shortcuts.ts'
 
 function ShortcutList({ groups }: { groups: ShortcutGroup[] }) {
@@ -26,16 +27,26 @@ function ShortcutList({ groups }: { groups: ShortcutGroup[] }) {
 
 export function Shortcuts({ onClose }: { onClose: () => void }) {
   const columns = shortcutColumns()
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    card.current?.focus()
+    return () => previous?.focus()
+  }, [])
   return (
     <div className="shortcut-shade" onClick={onClose}>
       <div
+        ref={card}
         className="shortcut-card"
         role="dialog"
         aria-modal="true"
-        aria-label="快捷键"
+        aria-labelledby="shortcut-title"
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
       >
-        <p className="shortcut-title">快捷键</p>
+        <p className="shortcut-title" id="shortcut-title">
+          快捷键
+        </p>
         <div className="shortcut-columns">
           <div className="shortcut-col">
             <ShortcutList groups={columns.reading} />
