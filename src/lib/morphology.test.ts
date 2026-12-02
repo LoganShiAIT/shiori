@@ -4,7 +4,7 @@ import { GALGAME } from '../data/galgame.ts'
 import { LEXICON } from '../data/lexicon.ts'
 import { draftWordCard, prefillNewWord } from './cards.ts'
 import { lookupToken } from './dictionary.ts'
-import { conjugationLabel, inflectedWriting, morphologyFor, usageNote } from './morphology.ts'
+import { conjugationLabel, inflectedWriting, morphologyFor, reviewBackUsage, usageNote } from './morphology.ts'
 import { analyzeLine, type AnalyzedToken, type RawToken } from './tokens.ts'
 
 function token(partial: Partial<AnalyzedToken> & Pick<AnalyzedToken, 'surface' | 'lemma'>): AnalyzedToken {
@@ -116,6 +116,26 @@ describe('usageNote', () => {
       verb('いる', 'いる', '基本形'),
     ]
     expect(usageNote(line, 0)).toBeNull()
+  })
+})
+
+describe('reviewBackUsage', () => {
+  it('puts the lemma, form, and spoken contraction on the review back', () => {
+    const chau = [
+      token({ surface: 'なっ', lemma: 'なる', conjugatedForm: '連用タ接続' }),
+      token({ surface: 'ちゃう', lemma: 'ちゃう', conjugatedForm: '基本形' }),
+    ]
+    const line = reviewBackUsage(chau, 'なる', 'なっちゃう')
+    expect(line).toContain('なる')
+    expect(line).toContain('ちゃう')
+    const teiru = [
+      token({ surface: '降っ', lemma: '降る', conjugatedForm: '連用タ接続' }),
+      token({ surface: 'て', lemma: 'て', pos: '助詞', posDetail: '接続助詞', conjugatedType: '*', conjugatedForm: '*' }),
+      token({ surface: 'いる', lemma: 'いる', conjugatedForm: '基本形' }),
+    ]
+    expect(reviewBackUsage(teiru, '降る')).toContain('ている')
+    expect(reviewBackUsage(teiru, '窓')).toBeNull()
+    expect(reviewBackUsage([], '降る')).toBeNull()
   })
 })
 

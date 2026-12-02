@@ -67,6 +67,7 @@ import {
   type QueueOrder,
   type QueuePrefs,
 } from '../lib/reviewQueue.ts'
+import { reviewBackUsage } from '../lib/morphology.ts'
 import { analyzeLine, sentenceReading, type AnalyzedToken } from '../lib/tokens.ts'
 import { applyUserReadings, type UserDictEntry } from '../lib/userDict.ts'
 import { useLibrary } from '../state/library.tsx'
@@ -821,6 +822,8 @@ function CardFace({
   const surfaceLabel = revealed ? cardSurfaceLabel(card) : null
   const [confirmDrop, setConfirmDrop] = useState(false)
   const [editing, setEditing] = useState(false)
+  const usageLine =
+    revealed && !editing && card.kind === 'word' ? reviewBackUsage(tokens, card.lemma, card.surface) : null
   const [aiOpen, setAiOpen] = useState(false)
   const [aiPending, setAiPending] = useState(false)
   const [aiNote, setAiNote] = useState<string | null>(null)
@@ -990,6 +993,7 @@ function CardFace({
         <>
           {plan.meaning && <p className="card-meaning">{card.meaning}</p>}
           {reviewBackNote(card, revealed) && <p className="card-note">{reviewBackNote(card, revealed)}</p>}
+          {usageLine && <p className="card-usage">{usageLine}</p>}
         </>
       )}
       {plan.cloze && (

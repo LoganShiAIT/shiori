@@ -939,28 +939,105 @@ button {
   color: var(--ruby);
 }
 
-.manuscript[data-size='small'] .speech {
+.manuscript[data-size='small'] .speech,
+.script-lines[data-size='small'] .speech {
   font-size: 18px;
   line-height: 2.15;
 }
 
-.manuscript[data-size='small'] .direction {
+.manuscript[data-size='small'] .direction,
+.script-lines[data-size='small'] .direction {
   font-size: 14px;
   line-height: 1.9;
 }
 
-.manuscript[data-size='large'] .speech {
+.manuscript[data-size='large'] .speech,
+.script-lines[data-size='large'] .speech {
   font-size: 28px;
   line-height: 2.55;
 }
 
-.manuscript[data-size='large'] .direction {
+.manuscript[data-size='large'] .direction,
+.script-lines[data-size='large'] .direction {
   font-size: 18px;
   line-height: 2.2;
 }
 
-.manuscript[data-size='large'] .ruby-line rt {
+.manuscript[data-size='large'] .ruby-line rt,
+.script-lines[data-size='large'] .ruby-line rt {
   font-size: 0.38em;
+}
+
+.script:has(.script-lines[data-writing='vertical']) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.script-lines[data-writing='vertical'] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  height: min(72vh, 760px);
+  padding: 0.15em 1.7em 0.4em 0.35em;
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  line-height: 2.05;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--brown) transparent;
+}
+
+.script-lines[data-writing='vertical'] .utterance,
+.script-lines[data-writing='vertical'] .direction,
+.script-lines[data-writing='vertical'] > .speech {
+  position: relative;
+  height: 100%;
+  margin: 0 0 0 1.35em;
+}
+
+.script-lines[data-writing='vertical'] .speaker-row,
+.script-lines[data-writing='vertical'] .speaker,
+.script-lines[data-writing='vertical'] .speech,
+.script-lines[data-writing='vertical'] .line-translation,
+.script-lines[data-writing='vertical'] .line-translation-tools {
+  display: inline;
+  position: static;
+  max-width: none;
+  margin: 0;
+  white-space: normal;
+}
+
+.script-lines[data-writing='vertical'] .speaker {
+  margin-inline-end: 0.45em;
+  letter-spacing: 0.18em;
+}
+
+.script-lines[data-writing='vertical'] .line-actions {
+  position: absolute;
+  right: auto;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.script-lines[data-writing='vertical'] .speech {
+  line-height: inherit;
+}
+
+.script-lines[data-writing='vertical'] ruby {
+  ruby-position: over;
+}
+
+.script-lines[data-writing='vertical'] rt {
+  text-orientation: mixed;
+  margin-left: 0.55em;
 }
 
 .token {
@@ -1289,6 +1366,13 @@ button {
 .card-note {
   margin: 10px 0 0;
   font-size: 14px;
+  line-height: 1.7;
+  color: var(--brown);
+}
+
+.card-usage {
+  margin: 12px 0 0;
+  font-size: 13px;
   line-height: 1.7;
   color: var(--brown);
 }

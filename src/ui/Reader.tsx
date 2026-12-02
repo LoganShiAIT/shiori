@@ -22,6 +22,15 @@ import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
 import { browserPrefStore } from '../lib/reviewPrefs.ts'
 import { READER_SIZE_LABEL, READER_SIZES, loadReaderSize, saveReaderSize, type ReaderSize } from '../lib/readerSize.ts'
+import {
+  WRITING_MODE_LABEL,
+  WRITING_MODES,
+  loadWritingMode,
+  saveWritingMode,
+  writingModeAttribute,
+  writingModeClass,
+  type WritingMode,
+} from '../lib/writingMode.ts'
 import { elsewhereLabel, elsewhereMoreLabel, otherOccurrences, visibleOccurrences } from '../lib/occurrences.ts'
 import {
   advanceRead,
@@ -190,6 +199,8 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [hitList, setHitList] = useState<{ key: string; open: boolean }>({ key: '', open: false })
   const [readingLine, setReadingLine] = useState<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
+  const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
+  const linesBox = useRef<HTMLDivElement>(null)
   const [renaming, setRenaming] = useState(false)
   const [titleDraft, setTitleDraft] = useState('')
   const [vocabOpen, setVocabOpen] = useState(false)
@@ -225,6 +236,18 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
   const lines = useMemo(() => sample?.lines ?? savedScript?.lines ?? [], [sample, savedScript])
   const showEditor = source === 'paste' || editing
+  useEffect(() => {
+    const box = linesBox.current
+    if (!box || writing !== 'vertical') return
+    function onWheel(event: WheelEvent) {
+      if (!box || box.scrollWidth <= box.clientWidth + 1) return
+      if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return
+      event.preventDefault()
+      box.scrollLeft += event.deltaY
+    }
+    box.addEventListener('wheel', onWheel, { passive: false })
+    return () => box.removeEventListener('wheel', onWheel)
+  }, [writing, showEditor, vocabOpen, lines])
 
   useEffect(() => {
     if (!savedScript) return
@@ -1239,6 +1262,23 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
             ))}
           </p>
           <p className="ruby-switch">
+            {WRITING_MODES.map((mode, index) => (
+              <span key={mode}>
+                {index > 0 && <span className="scope-dot">·</span>}
+                <button
+                  type="button"
+                  className={writing === mode ? 'scope-btn is-active' : 'scope-btn'}
+                  onClick={() => {
+                    setWriting(mode)
+                    saveWritingMode(browserPrefStore(), mode)
+                  }}
+                >
+                  {WRITING_MODE_LABEL[mode]}
+                </button>
+              </span>
+            ))}
+          </p>
+          <p className="ruby-switch">
             <span>假名</span>
             {FURIGANA_MODES.map((mode, index) => (
               <span key={mode}>
@@ -1637,10 +1677,14 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
           </div>
         )}
 
-        {tokenizer &&
-          !showEditor &&
-          !vocabOpen &&
-          lines.map((line, index) => {
+        {tokenizer && !showEditor && !vocabOpen && (
+          <div
+            className={['script-lines', writingModeClass(writing)].filter(Boolean).join(' ')}
+            data-writing={writingModeAttribute(writing)}
+            data-size={readerSize}
+            ref={linesBox}
+          >
+          {lines.map((line, index) => {
             if (!visibleSet.has(index)) return null
             const tokens = analyzed[index] ?? []
             const picked = selected?.line === index
@@ -1740,6 +1784,8 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
               </p>
             )
           })}
+          </div>
+        )}
       </article>
 
       <aside className="gloss-wrap">

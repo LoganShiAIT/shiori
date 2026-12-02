@@ -302,6 +302,23 @@ function grammarPos(token: AnalyzedToken): boolean {
   return token.pos === '動詞' || token.pos === '形容詞' || token.pos === '助動詞' || token.pos === '形容動詞'
 }
 
+/** One quiet line for the review back, from the same rules as the reader gloss. */
+export function reviewBackUsage(tokens: readonly AnalyzedToken[], lemma: string, surface = ''): string | null {
+  const key = lemma.normalize('NFC').trim()
+  const face = surface.normalize('NFC').trim()
+  if (!key || tokens.length === 0) return null
+  const index = tokens.findIndex((token) => {
+    if (token.pos === '記号') return false
+    return token.lemma === key || token.surface === key || (face !== '' && (token.lemma === face || token.surface === face))
+  })
+  if (index < 0) return null
+  const morph = morphologyFor([...tokens], index)
+  if (morph.lemma && morph.conjugation && morph.usage) return `${morph.lemma} · ${morph.conjugation}。${morph.usage}`
+  if (morph.usage) return morph.usage
+  if (morph.lemma && morph.conjugation) return `${morph.lemma} · ${morph.conjugation}`
+  return morph.conjugation
+}
+
 export function morphologyFor(tokens: AnalyzedToken[], index: number, dictReading = ''): Morphology {
   const token = tokens[index]
   if (!token) return { lemma: null, lemmaReading: null, conjugation: null, usage: null }
