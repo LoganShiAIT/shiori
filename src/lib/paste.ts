@@ -1,7 +1,5 @@
 import type { ScriptLine } from './parseScript.ts'
-import { parseScript } from './parseScript.ts'
-
-const JAPANESE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/
+import { containsJapanese, parseScript, prepareScriptText } from './parseScript.ts'
 
 export const PASTE_TITLE = '粘贴文本'
 export const PASTE_NOTE = '已读入'
@@ -239,9 +237,9 @@ export function pasteFailureMessage(): string {
 }
 
 export function pasteScriptFrom(text: string, id: string, now: Date, title = ''): PasteResult {
-  const trimmed = text.trim()
+  const trimmed = prepareScriptText(text)
   if (!trimmed) return { ok: false, message: '剪贴板是空的。' }
-  if (!JAPANESE.test(trimmed)) return { ok: false, message: '这段里没有可用的日文。' }
+  if (!containsJapanese(trimmed)) return { ok: false, message: '这段里没有可用的日文。' }
   const lines = parseScript(trimmed)
   if (lines.length === 0) return { ok: false, message: '这段里没有可用的日文。' }
   const named = title.trim()

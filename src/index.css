@@ -231,9 +231,51 @@ button {
 }
 
 .toc-btn.is-active,
+.text-btn.is-active,
 .text-btn:hover,
 .toc-btn:hover {
   color: var(--ink);
+}
+
+.hook-panel {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+
+.hook-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  margin: 0;
+}
+
+.hook-socket {
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.hook-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--brown);
+}
+
+.hook-url {
+  width: min(100%, 280px);
+  color: var(--ink-soft);
+}
+
+.hook-line {
+  width: min(100%, 360px);
+  font-family: var(--serif);
+  font-size: 16px;
 }
 
 .toc-tools {

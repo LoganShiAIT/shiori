@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { addDeckId, cardMovePrompt, savedDeckAction } from '../lib/deckEdit.ts'
 import { SAMPLES, type SampleScript } from '../data/samples.ts'
 import {
@@ -20,6 +20,16 @@ import { explainLocally, glossLine } from '../lib/explain.ts'
 import { FURIGANA_LABEL, FURIGANA_MODES } from '../lib/furiganaMode.ts'
 import { prefersReducedMotion, scrollBehavior } from '../lib/motion.ts'
 import { headerClearance, selectionScrollY } from '../lib/scroll.ts'
+import {
+  EMPTY_LIVE_FEED,
+  appendLiveScript,
+  decodeGameLog,
+  fileImportFailure,
+  liveLineKey,
+  manualLiveMessage,
+  titleFromFilename,
+  ingestLiveText,
+} from '../lib/gameImport.ts'
 import {
   PASTE_TITLE,
   pasteFailureMessage,
@@ -44,6 +54,7 @@ import { analyzeLine, posLabel, sentenceReading, type AnalyzedToken } from '../l
 import { lookupLex } from '../lib/dictionary.ts'
 import { useLibrary } from '../state/library.tsx'
 import { CardEdit } from './CardEdit.tsx'
+import { GameHookPanel } from './GameHook.tsx'
 import { PhraseText } from './Phrase.tsx'
 import { RubyLine } from './Ruby.tsx'
 import { SpeakButton } from './Speak.tsx'
@@ -78,7 +89,26 @@ export function Reader({ go }: { go: (to: string) => void }) {
   const [pendingFields, setPendingFields] = useState<CardEdits | null>(null)
   const [dropExample, setDropExample] = useState<number | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
+  const [hookOpen, setHookOpen] = useState(false)
+  const [liveSessionId, setLiveSessionId] = useState<string | null>(null)
   const places = useRef(new Map<string, ReaderPlace>())
+  const gameFileRef = useRef<HTMLInputElement>(null)
+  const feedRef = useRef(EMPTY_LIVE_FEED)
+  const liveScriptRef = useRef<StoredScript | null>(null)
+  const liveIdRef = useRef<string | null>(null)
+  const sanitizeRef = useRef(false)
+  const followTail = useRef(false)
+  const sourceRef = useRef(source)
+  const ingestRef = useRef<(raw: string, manual: boolean) => string | null>(() => null)
+  const onLiveText = useCallback((raw: string, manual: boolean) => ingestRef.current(raw, manual), [])
+  const onSanitize = useCallback((value: boolean) => {
+    sanitizeRef.current = value
+  }, [])
+  const onOpenHook = useCallback(() => setHookOpen(true), [])
+
+  useEffect(() => {
+    sourceRef.current = source
+  }, [source])
 
   const sample: SampleScript | undefined = SAMPLES.find((item) => item.id === source)
   const savedScript: StoredScript | undefined = library.scripts.find((item) => item.id === source)
@@ -173,6 +203,20 @@ export function Reader({ go }: { go: (to: string) => void }) {
     })
   }, [jump, source, analyzed, tokenizer])
 
+  useEffect(() => {
+    if (!followTail.current || !tokenizer) return
+    if (!liveIdRef.current || source !== liveIdRef.current) return
+    const last = lines.length - 1
+    if (last < 0) return
+    const frame = window.requestAnimationFrame(() => {
+      document.querySelector(`[data-line="${last}"]`)?.scrollIntoView({
+        block: 'nearest',
+        behavior: scrollBehavior(prefersReducedMotion()),
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [lines, source, tokenizer])
+
   const activeTokens = selected ? analyzed[selected.line] : undefined
   const activeToken = selected && activeTokens ? activeTokens[selected.token] : undefined
   const activeLine = selected ? lines[selected.line] : undefined
@@ -262,6 +306,13 @@ export function Reader({ go }: { go: (to: string) => void }) {
   function removePaste(id: string) {
     places.current.delete(id)
     void library.removeScript(id)
+    if (liveIdRef.current === id) {
+      liveIdRef.current = null
+      liveScriptRef.current = null
+      setLiveSessionId(null)
+      feedRef.current = { ...EMPTY_LIVE_FEED }
+      followTail.current = false
+    }
     setSource('paste')
     setSelected(null)
     setEditing(false)
@@ -270,8 +321,8 @@ export function Reader({ go }: { go: (to: string) => void }) {
     setConfirmRemove(false)
   }
 
-  function acceptPaste(text: string, id: string = crypto.randomUUID()) {
-    const naming = savedScript && id === savedScript.id ? pasteName : draftTitle
+  function acceptPaste(text: string, id: string = crypto.randomUUID(), title?: string) {
+    const naming = title !== undefined ? title : savedScript && id === savedScript.id ? pasteName : draftTitle
     const result = pasteScriptFrom(text, id, new Date(), naming)
     if (!result.ok) {
       setSource('paste')
@@ -281,6 +332,11 @@ export function Reader({ go }: { go: (to: string) => void }) {
       return
     }
     void library.saveScript(result.script)
+    if (liveScriptRef.current?.id === result.script.id) {
+      liveScriptRef.current = result.script
+      const last = result.script.lines[result.script.lines.length - 1]
+      feedRef.current = { lastSnapshot: null, lastKey: last ? liveLineKey(last) : null }
+    }
     if (!(savedScript && id === savedScript.id)) setDraftTitle('')
     setDraft(result.script.sourceText)
     setEditing(false)
@@ -324,8 +380,63 @@ export function Reader({ go }: { go: (to: string) => void }) {
     if (!savedScript) return
     const named = pasteName.trim()
     const title = named && named !== PASTE_TITLE ? named : PASTE_TITLE
-    if (title === savedScript.title) return
-    void library.saveScript({ ...savedScript, title, titleZh: title })
+    const base = liveScriptRef.current?.id === savedScript.id ? liveScriptRef.current : savedScript
+    if (title === base.title) return
+    const next = { ...base, title, titleZh: title }
+    if (liveScriptRef.current?.id === next.id) liveScriptRef.current = next
+    void library.saveScript(next)
+  }
+
+  function restartLive() {
+    liveIdRef.current = null
+    liveScriptRef.current = null
+    setLiveSessionId(null)
+    feedRef.current = { ...EMPTY_LIVE_FEED }
+    followTail.current = false
+  }
+
+  function ingestLive(raw: string, manual: boolean): string | null {
+    const result = ingestLiveText(feedRef.current, raw, sanitizeRef.current)
+    feedRef.current = result.feed
+    if (result.lines.length === 0) return manual ? manualLiveMessage(result.ignored) : null
+    const id = liveIdRef.current ?? crypto.randomUUID()
+    liveIdRef.current = id
+    setLiveSessionId(id)
+    const current = liveScriptRef.current?.id === id ? liveScriptRef.current : null
+    const next = appendLiveScript(current, result.lines, id, new Date())
+    if (!next) return null
+    liveScriptRef.current = next
+    followTail.current = true
+    void library.saveScript(next)
+    if (sourceRef.current !== id) setSelected(null)
+    setEditing(false)
+    setNotice(null)
+    setPasteNote(null)
+    setSource(id)
+    library.setLastScriptId(id)
+    return null
+  }
+
+  useEffect(() => {
+    ingestRef.current = ingestLive
+  })
+
+  async function importGameFile(file: File) {
+    let text = ''
+    try {
+      text = decodeGameLog(new Uint8Array(await file.arrayBuffer()))
+    } catch {
+      setNotice('这份文件没有读出来。')
+      setPasteNote(null)
+      return
+    }
+    const failure = fileImportFailure(file.name, text)
+    if (failure) {
+      setNotice(failure)
+      setPasteNote(null)
+      return
+    }
+    acceptPaste(text, crypto.randomUUID(), titleFromFilename(file.name))
   }
 
   async function save(kind: 'word' | 'sentence', edits?: CardEdits) {
@@ -533,9 +644,40 @@ export function Reader({ go }: { go: (to: string) => void }) {
           <button type="button" className="text-btn" onClick={() => void readClipboard()}>
             从剪贴板读入
           </button>
+          <button type="button" className="text-btn" onClick={() => gameFileRef.current?.click()}>
+            读入文件
+          </button>
+          <input
+            ref={gameFileRef}
+            className="file-input"
+            type="file"
+            accept=".txt,.log,.srt,text/plain"
+            aria-label="读入游戏台词文件"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              event.target.value = ''
+              if (file) void importGameFile(file)
+            }}
+          />
+          <button
+            type="button"
+            className={hookOpen ? 'text-btn is-active' : 'text-btn'}
+            aria-pressed={hookOpen}
+            onClick={() => setHookOpen((value) => !value)}
+          >
+            接台词
+          </button>
           {pasteNote && <span className="batch-note">{pasteNote}</span>}
         </div>
       </div>
+      <GameHookPanel
+        open={hookOpen}
+        canRestart={liveSessionId !== null}
+        onText={onLiveText}
+        onSanitize={onSanitize}
+        onRestart={restartLive}
+        onOpen={onOpenHook}
+      />
       <p className="reader-hint">{READER_HINT}</p>
 
       <article className="script">
@@ -570,7 +712,7 @@ export function Reader({ go }: { go: (to: string) => void }) {
               className="paste-area jp"
               lang="ja"
               value={draft}
-              placeholder={'人名用冒号。舞台说明用括号。\n春：まだ、雨が降っている。'}
+              placeholder={'人名用冒号、【】或「」。舞台说明用括号。\n春：まだ、雨が降っている。'}
               onChange={(event) => setDraft(event.target.value)}
             />
             <button
