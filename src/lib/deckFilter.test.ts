@@ -8,8 +8,10 @@ import type { AnalyzedToken } from './tokens.ts'
 import {
   KNOWN_EMPTY,
   cardsInDeckView,
+  deckCountLine,
   deckSourceNames,
   knownWordsLabel,
+  masteredCardCount,
   listedKnown,
   matchesDeckStatus,
 } from './deckFilter.ts'
@@ -84,6 +86,19 @@ describe('moving a card', () => {
     expect(moved.fsrs).toBe(made.fsrs)
     expect(moved.fsrs).toEqual(made.fsrs)
     expect(moveCard(moved, 'trip')).toBe(moved)
+  })
+})
+
+describe('mastered count', () => {
+  it('counts settled cards the same way as the 已掌握 filter, and stays quiet at zero', () => {
+    const fresh = card('窓', '図工室の窓', { state: State.New, stability: 0, scheduled_days: 0, due: now.toISOString() })
+    const mastered = card('空', '図工室の窓', { state: State.Review, stability: 21, scheduled_days: 21, due: later })
+    const shelved = { ...card('雨', '図工室の窓', { state: State.Review, stability: 30, scheduled_days: 30, due: later }), suspended: true }
+    const cards = [fresh, mastered, shelved]
+    expect(masteredCardCount(cards, 'shiori')).toBe(1)
+    expect(deckCountLine(3, 1, 0)).toBe('3 张 · 1 张到期')
+    expect(deckCountLine(3, 1, 1)).toBe('3 张 · 1 张到期 · 1 张已掌握')
+    expect(deckCountLine(2, 0, 1)).toBe('2 张 · 1 张已掌握')
   })
 })
 

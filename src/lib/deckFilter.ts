@@ -53,6 +53,21 @@ export function knownWordsLabel(count: number): string {
   return `已熟词（${count}）`
 }
 
+/** Same bar as the 已掌握 filter: a settled review card that is not shelved. */
+export function masteredCardCount(
+  cards: readonly { deckId: string; suspended?: boolean; fsrs: { state: number; stability: number; scheduled_days: number } }[],
+  deckId: string,
+): number {
+  return cards.filter((card) => card.deckId === deckId && !card.suspended && isMasteredFsrs(card.fsrs)).length
+}
+
+export function deckCountLine(total: number, due: number, mastered: number): string {
+  const parts = [`${total} 张`]
+  if (due > 0) parts.push(`${due} 张到期`)
+  if (mastered > 0) parts.push(`${mastered} 张已掌握`)
+  return parts.join(' · ')
+}
+
 export function listedKnown(words: readonly string[], query: string): string[] {
   const needle = query.trim().toLocaleLowerCase()
   const list = [...words]

@@ -98,6 +98,7 @@ export function studyNoteMarkdown(input: {
   bookmarks: readonly { line: NoteLine; translation?: string }[]
   words: readonly NoteWord[]
   cards: readonly NoteCard[]
+  glosses?: readonly { line: NoteLine; translation: string }[]
 }): string {
   const title = flat(input.title) || '原稿'
   const parts = [`# ${title}`, '', `${input.sentenceCount} 句 · ${masteryLabel(input.known, input.total)}`]
@@ -110,6 +111,16 @@ export function studyNoteMarkdown(input: {
       parts.push(item.line.text.trim())
       const translation = flat(item.translation ?? '')
       if (translation) parts.push(`译文：${translation}`)
+    })
+  }
+  if (input.glosses && input.glosses.length > 0) {
+    parts.push('', '## 参考译文', '')
+    input.glosses.forEach((item, index) => {
+      if (index > 0) parts.push('')
+      const speaker = flat(item.line.speaker ?? '')
+      if (speaker) parts.push(speaker)
+      parts.push(item.line.text.trim())
+      parts.push(`译文：${flat(item.translation)}`)
     })
   }
   if (input.words.length > 0) {

@@ -1,3 +1,5 @@
+import { splitCue } from './bilingualSrt.ts'
+
 export type ScriptLine =
   | { type: 'direction'; text: string }
   | { type: 'speech'; speaker: string; text: string }
@@ -26,19 +28,49 @@ function cleanCueLine(line: string): string {
   return line.replace(/\{\\[^}]*\}/g, '').replace(/<\/?[A-Za-z][^>]*>/g, '').trim()
 }
 
-/** Drop cue numbers and timestamps when the text is an .srt. Other scripts keep a lone number. */
+export type ReferenceGloss = {
+  index: number
+  text: string
+  translation: string
+}
+
+function srtCueLines(raw: string): string[][] {
+  return raw
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n\s*\r?\n/)
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !/^\d+$/.test(line) && !SRT_TIME_LINE.test(line))
+        .map(cleanCueLine)
+        .filter(Boolean),
+    )
+    .filter((lines) => lines.length > 0)
+}
+
+/** Drop cue numbers and timestamps when the text is an .srt. A Chinese reference line is kept out of the script. */
 export function stripSrtCues(raw: string): string {
   const text = raw.replace(/^\uFEFF/, '')
   if (!looksLikeSrt(text)) return text
-  const kept = text.split(/\r?\n/).flatMap((line) => {
-    const trimmed = line.trim()
-    if (!trimmed) return ['']
-    if (/^\d+$/.test(trimmed)) return []
-    if (SRT_TIME_LINE.test(trimmed)) return []
-    const cleaned = cleanCueLine(trimmed)
-    return cleaned ? [cleaned] : []
-  })
-  return kept.join('\n')
+  return srtCueLines(text)
+    .flatMap((lines) => splitCue(lines).keep)
+    .join('\n')
+}
+
+/** Chinese lines from a bilingual subtitle, aligned to the parsed Japanese lines. */
+export function referenceGlosses(raw: string): ReferenceGloss[] {
+  if (!looksLikeSrt(raw)) return []
+  const glosses: ReferenceGloss[] = []
+  let index = 0
+  for (const lines of srtCueLines(raw)) {
+    const cue = splitCue(lines)
+    const parsed = parsePlain(cue.keep.join('\n'))
+    const target = parsed[parsed.length - 1]
+    if (cue.translation && target) glosses.push({ index: index + parsed.length - 1, text: target.text, translation: cue.translation })
+    index += parsed.length
+  }
+  return glosses
 }
 
 function hasLeadingStamp(text: string): boolean {
@@ -120,12 +152,15 @@ function mergeBareSpeakers(lines: ScriptLine[]): ScriptLine[] {
   return merged
 }
 
-export function parseScript(raw: string): ScriptLine[] {
-  const body = stripSrtCues(raw)
-  const lines = body
+function parsePlain(raw: string): ScriptLine[] {
+  const lines = raw
     .split(/\r?\n/)
     .map((line) => stripLeadingStamp(line.trim()))
     .filter((line) => line.length > 0)
     .map(parseLine)
   return mergeBareSpeakers(lines)
+}
+
+export function parseScript(raw: string): ScriptLine[] {
+  return parsePlain(stripSrtCues(raw))
 }

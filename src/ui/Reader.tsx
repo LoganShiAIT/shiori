@@ -36,6 +36,8 @@ import { cardsForNote, masteryCounts, masteryLabel, studyNoteFilename, studyNote
 import { loadMarkUnknown, markUnknownClass, saveMarkUnknown } from '../lib/markUnknown.ts'
 import { phraseSlice } from '../lib/phrase.ts'
 import { chapterMarks, chapterTocLabel } from '../lib/chapters.ts'
+import { glossToggleLabel, loadScriptGlosses, saveScriptGlosses, showReference } from '../lib/bilingualSrt.ts'
+import { referenceGlosses } from '../lib/parseScript.ts'
 import type { ReadPhase } from '../lib/continuousRead.ts'
 import {
   advanceRead,
@@ -206,6 +208,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
   const [readingLine, setReadingLine] = useState<number | null>(null)
   const [readPhase, setReadPhase] = useState<ReadPhase>('idle')
   const [tocOpen, setTocOpen] = useState(false)
+  const [revealAll, setRevealAll] = useState(false)
   const readPin = useRef<number | null>(null)
   const [readerSize, setReaderSize] = useState<ReaderSize>(() => loadReaderSize(browserPrefStore()))
   const [writing, setWriting] = useState<WritingMode>(() => loadWritingMode(browserPrefStore()))
@@ -480,6 +483,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     setReadingLine(null)
     setReadPhase('idle')
     setTocOpen(false)
+    setRevealAll(false)
     try {
       haltSpeech(browserSpeech())
     } catch {
@@ -718,6 +722,7 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
       return
     }
     void library.saveScript(result.script)
+    saveScriptGlosses(browserPrefStore(), result.script.id, referenceGlosses(text))
     if (liveScriptRef.current?.id === result.script.id) {
       liveScriptRef.current = result.script
       const last = result.script.lines[result.script.lines.length - 1]
@@ -826,6 +831,12 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
           sentence: lines[row.line]?.text ?? '',
         })),
       cards: cardsForNote(library.cards, activeDeckId, { id: scriptKey, title }),
+      glosses: lines.flatMap((line, index) => {
+        const live = translationOf(index, line.text)
+        const text = live?.text && !live.error ? live.text : ''
+        if (!text) return []
+        return [{ line: { speaker: line.type === 'speech' ? line.speaker : undefined, text: line.text }, translation: text }]
+      }),
     })
     downloadUtf8(studyNoteFilename(title), markdown, 'text/markdown')
   }
@@ -1258,6 +1269,26 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     return `${scriptKey ?? 'draft'}:${index}:${text}`
   }
 
+  useEffect(() => {
+    if (!scriptKey) return
+    const saved = loadScriptGlosses(browserPrefStore(), scriptKey)
+    if (saved.length === 0) return
+    setLineTranslations((prev) => {
+      let changed = false
+      const next = { ...prev }
+      for (const item of saved) {
+        const line = lines[item.index]
+        const index = line?.text === item.text ? item.index : lines.findIndex((entry) => entry.text === item.text)
+        if (index < 0) continue
+        const key = `${scriptKey}:${index}:${lines[index]?.text ?? item.text}`
+        if (next[key]?.text) continue
+        next[key] = { text: item.translation, hidden: true, error: null, pending: false, unconfigured: false }
+        changed = true
+      }
+      return changed ? next : prev
+    })
+  }, [scriptKey, lines])
+
   function translationOf(index: number, text: string) {
     return lineTranslations[lineViewKey(index, text)]
   }
@@ -1329,7 +1360,8 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
     const key = lineViewKey(index, line.text)
     const current = lineTranslations[key]
     if (current?.text && !current.error) {
-      setLineTranslations((prev) => ({ ...prev, [key]: { ...current, hidden: !current.hidden } }))
+      const showing = showReference(current, revealAll)
+      setLineTranslations((prev) => ({ ...prev, [key]: { ...current, hidden: showing, userHid: showing } }))
       return
     }
     void translateLine(index)
@@ -1661,6 +1693,14 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                 </button>
               )}
               {tokenizer && <span className="mastery-count">{masteryLabel(mastery.known, mastery.total)}</span>}
+              {lines.some((line, index) => {
+                const view = lineTranslations[`${scriptKey ?? 'draft'}:${index}:${line.text}`]
+                return Boolean(view?.text && !view.error)
+              }) && (
+                <button type="button" className={revealAll ? 'text-btn is-active' : 'text-btn'} onClick={() => setRevealAll((value) => !value)}>
+                  {glossToggleLabel(revealAll)}
+                </button>
+              )}
               <button type="button" className="text-btn" onClick={exportStudyNote}>
                 导出笔记
               </button>
@@ -1946,11 +1986,11 @@ export function Reader({ go, onHelp }: { go: (to: string) => void; onHelp?: () =
                   </button>
                 )}
                 <button type="button" className="text-btn line-mark" onClick={() => toggleLineTranslation(index)}>
-                  {translateButtonLabel(view?.text && !view.error ? (view.hidden ? 'hidden' : 'shown') : 'idle')}
+                  {translateButtonLabel(view?.text && !view.error ? (showReference(view, revealAll) ? 'shown' : 'hidden') : 'idle')}
                 </button>
               </span>
             )
-            const translation = view && !view.hidden ? (
+            const translation = showReference(view, revealAll) ? (
               view.pending && !view.text ? (
                 <span className="line-translation">{TRANSLATE_PENDING}</span>
               ) : view.unconfigured ? (

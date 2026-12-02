@@ -9,7 +9,9 @@ import {
   DECK_STATUS_LABEL,
   KNOWN_EMPTY,
   cardsInDeckView,
+  deckCountLine,
   deckSourceNames,
+  masteredCardCount,
   knownWordsLabel,
   listedKnown,
   type DeckStatus,
@@ -552,7 +554,7 @@ export function Decks({ go }: { go: (to: string) => void }) {
                   </h2>
                 )}
                 <p className="deck-meta">
-                  {cards.length} 张{due > 0 ? ` · ${due} 张到期` : ''}
+                  {deckCountLine(cards.length, due, masteredCardCount(library.cards, deck.id))}
                 </p>
               </div>
               <div className="deck-tools">
