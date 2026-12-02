@@ -65,6 +65,7 @@ type LibraryApi = {
   userDictionary: UserDictEntry[]
   saveUserEntry: (input: { term: string; reading: string; meaning: string }) => void
   removeUserEntry: (term: string) => void
+  replaceUserDictionary: (entries: UserDictEntry[]) => void
 }
 
 const LibraryContext = createContext<LibraryApi | null>(null)
@@ -371,6 +372,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     void storeRef.current?.saveUserDictionary(next)
   }, [])
 
+  const replaceUserDictionary = useCallback((entries: UserDictEntry[]) => {
+    dictRef.current = entries
+    setUserDictionary(entries)
+    void storeRef.current?.saveUserDictionary(entries)
+  }, [])
+
   const setLastScriptId = useCallback((id: string | null) => {
     const next = { ...prefsRef.current, lastScriptId: id }
     prefsRef.current = next
@@ -417,6 +424,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       userDictionary,
       saveUserEntry,
       removeUserEntry,
+      replaceUserDictionary,
     }),
     [
       ready,
@@ -456,6 +464,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       userDictionary,
       saveUserEntry,
       removeUserEntry,
+      replaceUserDictionary,
     ],
   )
 

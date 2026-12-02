@@ -1676,6 +1676,46 @@ button {
   border-top: 1px solid var(--line);
 }
 
+.row.is-batch {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.row-check {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.batch-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+
+.batch-ops,
+.dict-io {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink);
+}
+
+.batch-ops .text-btn,
+.dict-io .text-btn {
+  padding: 0;
+}
+
+.dict-io {
+  margin-top: 12px;
+}
+
 .row-main {
   display: flex;
   flex-direction: column;
@@ -1937,6 +1977,15 @@ button {
   .row {
     grid-template-columns: minmax(0, 1fr);
     align-items: start;
+  }
+
+  .row.is-batch {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .row.is-batch .row-side,
+  .row.is-batch .row-extra {
+    grid-column: 1 / -1;
   }
 
   .row-side {

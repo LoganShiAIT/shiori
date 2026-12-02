@@ -90,6 +90,65 @@ export function upsertEntry(
   return [...current.filter((entry) => entry.term !== term), next].sort(byTerm)
 }
 
+const DICT_HEADER = /^(词|词头|表面形|term|lemma)$/i
+
+export type DictTsvRow = {
+  term: string
+  reading: string
+  /** Null when the file has no meaning column. */
+  meaning: string | null
+}
+
+/** Blank lines are ignored. A header is recognized only on the first filled line. */
+export function parseDictTsv(text: string): DictTsvRow[] {
+  const rows: DictTsvRow[] = []
+  let sawData = false
+  for (const raw of text.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    const cells = line.split('\t').map((cell) => cell.trim())
+    if (!sawData && DICT_HEADER.test(cells[0] ?? '')) continue
+    sawData = true
+    const term = dictTerm(cells[0] ?? '')
+    if (!term) continue
+    rows.push({
+      term,
+      reading: cells[1] ?? '',
+      meaning: cells.length >= 3 ? cells.slice(2).join(' ') : null,
+    })
+  }
+  return rows
+}
+
+/** Later rows for the same surface win. A missing meaning column keeps the old gloss. */
+export function mergeDictRows(
+  current: readonly UserDictEntry[],
+  rows: readonly DictTsvRow[],
+  now: Date,
+): { entries: UserDictEntry[]; imported: number } {
+  let entries = normalizeUserDictionary(current)
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const existing = entries.find((entry) => entry.term === row.term)
+    const meaning = row.meaning === null ? (existing?.meaning ?? '') : row.meaning
+    entries = upsertEntry(entries, { term: row.term, reading: row.reading, meaning }, now)
+    seen.add(row.term)
+  }
+  return { entries, imported: seen.size }
+}
+
+export function userDictTsv(entries: readonly UserDictEntry[]): string {
+  const lines = ['词\t读音\t释义']
+  for (const entry of normalizeUserDictionary(entries)) {
+    lines.push([entry.term, entry.reading, entry.meaning].join('\t'))
+  }
+  return `${lines.join('\n')}\n`
+}
+
+export function dictImportNote(count: number): string {
+  return count > 0 ? `已导入 ${count} 条` : '没有读到词条。'
+}
+
 export function removeEntry(entries: readonly UserDictEntry[], term: string): UserDictEntry[] {
   const key = dictTerm(term)
   return normalizeUserDictionary(entries).filter((entry) => entry.term !== key)
